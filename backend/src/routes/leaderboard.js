@@ -180,6 +180,26 @@ async function loadDates() {
   return dates;
 }
 
+// Months the monthly picker may list: at least monthlyMinDays draw dates, plus
+// the running month when given. The running month is listed even before it has
+// that many days, so the current board stays reachable; the board itself says
+// whether anyone qualified. Derived from the dates cache on every request, never
+// from the period cache.
+function eligibleMonths(dates, currentMonth = null) {
+  const perMonth = {};
+  for (const d of dates) {
+    const key = d.slice(0, 7);
+    perMonth[key] = (perMonth[key] ?? 0) + 1;
+  }
+
+  const set = new Set(
+    Object.keys(perMonth).filter((key) => perMonth[key] >= LEADERBOARD_RULES.monthlyMinDays)
+  );
+  if (currentMonth) set.add(currentMonth);
+
+  return [...set].sort().reverse();
+}
+
 // Per-word breakdown for the leaderboard popup. Privacy is enforced here, not in
 // the UI, and the open mode carries no id at all, so a handle cannot be matched
 // to a login. `db` is injectable for tests.
@@ -435,19 +455,8 @@ export default async function leaderboardRoutes(fastify, options = {}) {
     try {
       const dates = await loadDates();
 
-      const perMonth = {};
-      for (const d of dates) {
-        const key = d.slice(0, 7);
-        perMonth[key] = (perMonth[key] ?? 0) + 1;
-      }
-
-      const months = Object.keys(perMonth)
-        .filter((key) => perMonth[key] >= LEADERBOARD_RULES.monthlyMinDays)
-        .sort()
-        .reverse();
-
       return {
-        months,
+        months: eligibleMonths(dates),
         thresholds: { monthly: monthlyThresholds(), global: globalThresholds() },
       };
     } catch (err) {
@@ -499,7 +508,15 @@ export default async function leaderboardRoutes(fastify, options = {}) {
           p_scope: scope,
         }, db)),
       }));
-      return payload;
+
+      // Computed per request, outside the period cache: the picker must pick up
+      // a month that just reached the threshold. A failure here only hides the
+      // picker, it never makes the board unavailable.
+      const months = await loadDates()
+        .then((dates) => eligibleMonths(dates, currentMonth))
+        .catch(() => null);
+
+      return { ...payload, months };
     } catch (err) {
       request.log.error(err);
       return reply.code(500).send({ error: 'Failed to load monthly leaderboard' });

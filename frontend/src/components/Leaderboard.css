@@ -422,8 +422,19 @@ body.theme-light .status-dot.not_started {
   padding: 24px 0 8px;
 }
 
+/* Inline failure shown instead of the loader when the board never arrived. */
+.period-error {
+  margin: 0 0 14px;
+}
+
 .period-list {
   margin-bottom: 26px;
+}
+
+/* A newly picked month keeps the previous rows on screen, dimmed, instead of
+   collapsing the table back to a spinner. */
+.period-list.is-refreshing {
+  opacity: 0.5;
 }
 
 .period-head,

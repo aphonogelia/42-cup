@@ -36,48 +36,31 @@ function NavArrow({ direction }) {
 export default function PeriodLeaderboard({ mode, viewerId, scope, me, refreshToken, onJoinRequired, scopeSwitch }) {
   const isMonthly = mode === 'monthly';
   const isOpen = scope === 'open';
-  const [months, setMonths] = useState(null); // monthly tab only, newest first
-  const [monthlyMinDays, setMonthlyMinDays] = useState(null);
-  const [month, setMonth] = useState(null);
+  const [months, setMonths] = useState(null); // monthly board only, newest first
+  const [month, setMonth] = useState(null); // null = whatever the server defaults to
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [retryToken, setRetryToken] = useState(0);
 
-  // The server lists only the months that have enough days (see /api/leaderboard/meta).
+  // One request, no prerequisite: the monthly board carries the months the
+  // picker may list, so nothing has to load before the board does.
   useEffect(() => {
-    if (!isMonthly) return undefined;
-    let cancelled = false;
-    api
-      .leaderboardMeta()
-      .then((meta) => {
-        if (cancelled) return;
-        const list = meta.months ?? [];
-        setMonths(list);
-        setMonthlyMinDays(meta.thresholds?.monthly?.minDays ?? null);
-        setMonth((current) => current ?? list[0] ?? null);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setMonths([]);
-        setError(err.message);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isMonthly]);
-
-  // Load the board, then refresh it quietly on focus and every 2 minutes.
-  useEffect(() => {
-    if (isMonthly && !month) return undefined;
     let cancelled = false;
 
-    setData(null);
+    setLoading(true);
+    setError('');
 
     fetchPeriod(isMonthly, month, scope)
       .then((d) => {
-        if (!cancelled) setData(d);
+        if (cancelled) return;
+        setData(d);
+        if (isMonthly) setMonths(d.months ?? null);
+        setLoading(false);
       })
       .catch((err) => {
         if (cancelled) return;
+        setLoading(false);
         if (isJoinRequired(err)) {
           onJoinRequired();
           return;
@@ -85,11 +68,15 @@ export default function PeriodLeaderboard({ mode, viewerId, scope, me, refreshTo
         setError(err.message);
       });
 
+    // Quiet refresh on focus and every 2 minutes. Same endpoint, so the picker
+    // picks up a month that reached the threshold while the tab stayed open.
     const refresh = () => {
       if (document.visibilityState !== 'visible') return;
       fetchPeriod(isMonthly, month, scope)
         .then((d) => {
-          if (!cancelled) setData(d);
+          if (cancelled) return;
+          setData(d);
+          if (isMonthly) setMonths(d.months ?? null);
         })
         .catch((err) => {
           if (!cancelled && isJoinRequired(err)) onJoinRequired();
@@ -106,9 +93,13 @@ export default function PeriodLeaderboard({ mode, viewerId, scope, me, refreshTo
       document.removeEventListener('visibilitychange', refresh);
       window.clearInterval(intervalId);
     };
-  }, [isMonthly, month, scope, refreshToken, onJoinRequired]);
+  }, [isMonthly, month, scope, refreshToken, retryToken, onJoinRequired]);
 
-  const monthIdx = months && month ? months.indexOf(month) : -1;
+  // The picker's selection. Before the user picks a month the server chooses it
+  // and returns it in the payload, so nothing has to be written back to state
+  // (writing it back would refetch the same board).
+  const activeMonth = isMonthly ? month ?? data?.month ?? null : null;
+  const monthIdx = months && activeMonth ? months.indexOf(activeMonth) : -1;
   const olderMonth = monthIdx !== -1 ? months[monthIdx + 1] ?? null : null;
   const newerMonth = monthIdx > 0 ? months[monthIdx - 1] : null;
 
@@ -124,14 +115,19 @@ export default function PeriodLeaderboard({ mode, viewerId, scope, me, refreshTo
   );
 
   let body;
-  if (isMonthly && months === null) {
-    body = loader;
-  } else if (isMonthly && months.length === 0) {
+  if (!data && error) {
+    // Cold failure: there are no rows to keep, so the error replaces the
+    // spinner instead of spinning forever behind a toast.
     body = (
-      <div className="empty-state">
-        {monthlyMinDays
-          ? `The monthly ledger opens once a month has ${monthlyMinDays} days.`
-          : 'The monthly ledger is not open yet.'}
+      <div className="empty-state" role="alert">
+        <p className="period-error">{error}</p>
+        <button
+          type="button"
+          className="info-btn"
+          onClick={() => setRetryToken((n) => n + 1)}
+        >
+          Retry
+        </button>
       </div>
     );
   } else if (!data) {
@@ -139,7 +135,11 @@ export default function PeriodLeaderboard({ mode, viewerId, scope, me, refreshTo
   } else if (ranked.length === 0) {
     body =
       rows.length === 0 ? (
-        <div className="empty-state">No entries yet. Be the first.</div>
+        <div className="empty-state">
+          {isMonthly && thresholds?.minDays
+            ? `The monthly ledger opens once a month has ${thresholds.minDays} days.`
+            : 'No entries yet. Be the first.'}
+        </div>
       ) : (
         <p className="period-note">
           Nobody has reached {thresholds?.minDays} complete days yet.
@@ -147,7 +147,7 @@ export default function PeriodLeaderboard({ mode, viewerId, scope, me, refreshTo
       );
   } else {
     body = (
-      <div className="period-list">
+      <div className={`period-list${loading ? ' is-refreshing' : ''}`}>
         <div className="period-head" aria-hidden="true">
           <span />
           <span>Player</span>
@@ -188,14 +188,14 @@ export default function PeriodLeaderboard({ mode, viewerId, scope, me, refreshTo
 
   return (
     <div>
-      <AlertModal message={error} onClose={() => setError('')} />
+      <AlertModal message={data ? error : ''} onClose={() => setError('')} />
 
       {isMonthly ? (
         // Same controls row as the daily board: switch left, month picker right.
         // Always mounted so the switch never disappears while months load.
         <div className="ledger-date-picker ledger-date-picker-controls">
           {scopeSwitch}
-          {months && months.length > 0 && month && (
+          {months && months.length > 0 && activeMonth && (
             <div className="ledger-date-picker-nav">
               {/* aria-disabled instead of disabled so keyboard focus isn't dropped */}
               <button
@@ -210,7 +210,7 @@ export default function PeriodLeaderboard({ mode, viewerId, scope, me, refreshTo
               </button>
 
               <span className="ledger-month-label" aria-live="polite">
-                {monthLabel(month)}
+                {monthLabel(activeMonth)}
               </span>
 
               <button
