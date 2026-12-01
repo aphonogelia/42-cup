@@ -1,0 +1,294 @@
+import { supabase } from '../supabase.js';
+import { getBerlinDateKey } from './dailyDraw.js';
+import { computeStats } from './stats.js';
+import { fetchAll } from './fetchAll.js';
+import { monthlyRankForUser } from '../routes/leaderboard.js';
+
+// Milestones are stored as rows in user_achievements and are earned once: the
+// insert is the claim. Everything in here works on the same definitions as the
+// stats API (valid_results + computeStats), never on a second counting rule.
+
+export const WORDS_MILESTONES = [100, 200, 500, 1000, 1500, 2000];
+export const WORDS_STEP = 500;
+export const STREAK_MILESTONES = [30, 100, 200, 300, 365, 500];
+export const STREAK_STEP = 100;
+
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+// All milestones <= value: the fixed ones first, then every `step`.
+export function thresholdsUpTo(value, milestones, step) {
+  if (!Number.isFinite(value) || value <= 0) return [];
+
+  const reached = [];
+  for (const milestone of milestones) {
+    if (milestone > value) break;
+    reached.push(milestone);
+  }
+
+  const last = milestones[milestones.length - 1] ?? 0;
+  for (let next = last + step; next <= value; next += step) reached.push(next);
+
+  return reached;
+}
+
+export const wordThresholds = (solved) => thresholdsUpTo(solved, WORDS_MILESTONES, WORDS_STEP);
+export const streakThresholds = (days) => thresholdsUpTo(days, STREAK_MILESTONES, STREAK_STEP);
+
+export const wordKey = (count) => `words_${count}`;
+export const streakKey = (days) => `streak_${days}`;
+export const monthKey = (month) => `month_${month}`;
+export const fastestWordKey = (wordId) => `fastest_word_${wordId}`;
+export const fastestDayKey = (drawDate) => `fastest_day_${drawDate}`;
+
+// 'YYYY-MM-DD' -> the 'YYYY-MM' of the month before it (Berlin date key in).
+export function previousMonthKey(dateKey) {
+  const [year, month] = dateKey.split('-').map(Number);
+  const prevYear = month === 1 ? year - 1 : year;
+  const prevMonth = month === 1 ? 12 : month - 1;
+  return `${prevYear}-${String(prevMonth).padStart(2, '0')}`;
+}
+
+export function monthLabel(month) {
+  const index = Number(month.slice(5, 7)) - 1;
+  return MONTH_NAMES[index] ?? '';
+}
+
+// Seconds -> "1:05". Same compact clock as formatClock() in the frontend.
+export function formatClock(seconds) {
+  const total = Math.round(Number(seconds));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+// The same numbers GET /api/stats/me sees: valid_results (flagged days gone,
+// unfinished past words = failed) plus the per-day word totals from `words`.
+export async function loadUserStats(db, userId, todayKey = getBerlinDateKey()) {
+  const [dateRows, results] = await Promise.all([
+    fetchAll(() =>
+      db.from('words').select('draw_date').order('draw_date', { ascending: true }).order('id')
+    ),
+    fetchAll(() =>
+      db
+        .from('valid_results')
+        .select(
+          'word_result_id, word_id, status, nb_tries, time_seconds, draw_date, order_index, answer'
+        )
+        .eq('user_id', userId)
+        .order('word_result_id')
+    ),
+  ]);
+
+  const countsMap = new Map();
+  for (const row of dateRows) {
+    countsMap.set(row.draw_date, (countsMap.get(row.draw_date) ?? 0) + 1);
+  }
+  const dateCounts = [...countsMap.entries()]
+    .map(([draw_date, total]) => ({ draw_date, total }))
+    .sort((a, b) => a.draw_date.localeCompare(b.draw_date));
+
+  return { results, dateCounts, stats: computeStats(results, dateCounts, todayKey) };
+}
+
+// "Faster than every previous solved word" is strictly faster, and needs at
+// least one previous solve. Returns seconds or null.
+export function fastestWordSeconds(results, current) {
+  if (!current || current.status !== 'solved' || current.time_seconds == null) return null;
+
+  let best = Infinity;
+  let previousCount = 0;
+  for (const row of results) {
+    if (row.word_id === current.word_id) continue;
+    if (row.status !== 'solved' || row.time_seconds == null) continue;
+    previousCount++;
+    best = Math.min(best, Number(row.time_seconds));
+  }
+
+  if (previousCount === 0) return null;
+
+  const time = Number(current.time_seconds);
+  return time < best ? time : null;
+}
+
+// A completed day is every word of that day solved (same rule as
+// computeStats.fastestDay). The comparison excludes the current day entirely,
+// so the just-finished day is never compared to itself.
+export function fastestDaySeconds(results, dateCounts, drawDate, todayKey) {
+  const total = dateCounts.find((day) => day.draw_date === drawDate)?.total ?? 0;
+  if (total === 0) return null;
+
+  const dayResults = results.filter((row) => row.draw_date === drawDate);
+  if (dayResults.filter((row) => row.status === 'solved').length !== total) return null;
+
+  const time = dayResults.reduce((sum, row) => sum + (Number(row.time_seconds) || 0), 0);
+
+  const previous = computeStats(
+    results.filter((row) => row.draw_date !== drawDate),
+    dateCounts.filter((day) => day.draw_date !== drawDate),
+    todayKey
+  ).fastestDay;
+
+  if (!previous) return null;
+  return time < Number(previous.total_time) ? time : null;
+}
+
+async function isFlaggedUser(db, userId) {
+  const { data, error } = await db
+    .from('flagged_users')
+    .select('user_id')
+    .eq('user_id', userId)
+    .limit(1)
+    .maybeSingle();
+
+  if (error) throw error;
+  return Boolean(data);
+}
+
+async function existingKeys(db, userId, prefix) {
+  const { data, error } = await db
+    .from('user_achievements')
+    .select('key')
+    .eq('user_id', userId)
+    .like('key', `${prefix}%`);
+
+  if (error) throw error;
+  return new Set((data ?? []).map((row) => row.key));
+}
+
+// "insert ... on conflict do nothing returning *": PostgREST's
+// resolution=ignore-duplicates is exactly that, and it returns only the rows
+// this request actually inserted. Two devices racing produce one winner and one
+// empty result, which is the one-time guarantee.
+async function insertNewRows(db, rows) {
+  if (rows.length === 0) return [];
+
+  const { data, error } = await db
+    .from('user_achievements')
+    .upsert(rows, { onConflict: 'user_id,key', ignoreDuplicates: true })
+    .select('key, kind, meta, seeded');
+
+  if (error) throw error;
+  return data ?? [];
+}
+
+// Insert every missing milestone. The highest one is the event; the lower ones
+// are written with seeded = true in the same statement, so nothing has to be
+// patched afterwards. When the highest one already exists, nothing is returned.
+async function insertMilestone({ db, userId, kind, thresholds, keyFor, metaFor, prefix }) {
+  if (thresholds.length === 0) return null;
+
+  const known = await existingKeys(db, userId, prefix);
+  const missing = thresholds.filter((value) => !known.has(keyFor(value)));
+  if (missing.length === 0) return null;
+
+  // The highest threshold is the event, even when it is already stored: a lower
+  // missing one is then just a silent repair and must not be returned.
+  const highest = thresholds[thresholds.length - 1];
+  const rows = missing.map((value) => ({
+    user_id: userId,
+    key: keyFor(value),
+    kind,
+    meta: metaFor(value),
+    seeded: value !== highest,
+  }));
+
+  const inserted = await insertNewRows(db, rows);
+  const event = inserted.find((row) => row.seeded === false && row.key === keyFor(highest));
+  return event ? { key: event.key, kind: event.kind, meta: event.meta } : null;
+}
+
+// Rank of the previous month, computed once per user per month. The first check
+// always leaves the row behind — a rank 1-3 as the event, anything else
+// (rank 4+, unqualified, never on the board) as a silent marker — so the
+// monthly board is never queried again for that month. A month that is not the
+// previous one is never looked at.
+async function monthRankAchievement({ db, userId, today }) {
+  const previous = previousMonthKey(today);
+  const key = monthKey(previous);
+
+  const known = await existingKeys(db, userId, 'month_');
+  // existingKeys is prefix-filtered; the exact key test keeps it independent of
+  // anything else stored under month_.
+  if (known.has(key)) return null;
+
+  const rank = await monthlyRankForUser(userId, previous, { db, today });
+  const seeded = rank == null || rank > 3;
+
+  const inserted = await insertNewRows(db, [
+    { user_id: userId, key, kind: 'month_rank', meta: { rank: rank ?? null }, seeded },
+  ]);
+
+  if (inserted.length === 0 || seeded) return null;
+  return { key, kind: 'month_rank', meta: { rank, month: monthLabel(previous) } };
+}
+
+export async function checkAchievements({
+  db = supabase,
+  userId,
+  trigger,
+  wordId,
+  today = getBerlinDateKey(),
+}) {
+  const [flagged, data] = await Promise.all([
+    isFlaggedUser(db, userId),
+    loadUserStats(db, userId, today),
+  ]);
+
+  if (flagged) return [];
+
+  const achievements = [];
+
+  const words = await insertMilestone({
+    db,
+    userId,
+    kind: 'words',
+    thresholds: wordThresholds(data.stats.wordsFound),
+    keyFor: wordKey,
+    metaFor: (count) => ({ count }),
+    prefix: 'words_',
+  });
+  if (words) achievements.push(words);
+
+  const streak = await insertMilestone({
+    db,
+    userId,
+    kind: 'streak',
+    thresholds: streakThresholds(data.stats.streakPlayed.longest),
+    keyFor: streakKey,
+    metaFor: (days) => ({ days }),
+    prefix: 'streak_',
+  });
+  if (streak) achievements.push(streak);
+
+  const numericWordId = Number(wordId);
+  const current =
+    trigger === 'solve' && Number.isInteger(numericWordId)
+      ? data.results.find((row) => row.word_id === numericWordId)
+      : null;
+
+  if (current?.status === 'solved') {
+    const fastestWord = fastestWordSeconds(data.results, current);
+    if (fastestWord != null) {
+      const key = fastestWordKey(current.word_id);
+      const [row] = await insertNewRows(db, [
+        { user_id: userId, key, kind: 'fastest_word', meta: { time: formatClock(fastestWord) } },
+      ]);
+      if (row) achievements.push({ key: row.key, kind: row.kind, meta: row.meta });
+    }
+
+    const fastestDay = fastestDaySeconds(data.results, data.dateCounts, current.draw_date, today);
+    if (fastestDay != null) {
+      const key = fastestDayKey(current.draw_date);
+      const [row] = await insertNewRows(db, [
+        { user_id: userId, key, kind: 'fastest_day', meta: { time: formatClock(fastestDay) } },
+      ]);
+      if (row) achievements.push({ key: row.key, kind: row.kind, meta: row.meta });
+    }
+  }
+
+  const month = await monthRankAchievement({ db, userId, today });
+  if (month) achievements.push(month);
+
+  return achievements;
+}
