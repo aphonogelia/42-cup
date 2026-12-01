@@ -313,6 +313,35 @@ test('after the backfill, a long-time player gets nothing on open', async () => 
   assert.deepEqual(marker.meta, { rank: null });
 });
 
+test('a word milestone below the current count is stored silently, never replayed', async () => {
+  // 560 solved words, no backfill rows: 500 is history, not a new event.
+  const db = createFakeDb(manySolved(560));
+
+  assert.deepEqual(await check(db, { trigger: 'open' }), []);
+
+  for (const key of ['words_100', 'words_200', 'words_500']) {
+    assert.equal(db.tables.user_achievements.find((row) => row.key === key).seeded, true);
+  }
+});
+
+test('a streak milestone below the best streak is stored silently, never replayed', async () => {
+  // 40 consecutive complete days: best streak 40, 80 solved words (no word
+  // milestone yet).
+  const words = [];
+  const results = [];
+  for (let day = 0; day < 40; day++) {
+    const date = new Date(Date.UTC(2026, 0, 1 + day)).toISOString().slice(0, 10);
+    words.push(word(day * 2 + 1, date, 1), word(day * 2 + 2, date, 2));
+    results.push(solved(day * 2 + 1, date, 40, 1), solved(day * 2 + 2, date, 50, 2));
+  }
+
+  const db = createFakeDb({ words, results });
+  assert.deepEqual(await check(db, { trigger: 'open' }), []);
+
+  assert.equal(db.tables.user_achievements.find((row) => row.key === 'streak_30').seeded, true);
+  assert.equal(db.tables.user_achievements.some((row) => row.kind === 'words'), false);
+});
+
 // --- monthly rank -------------------------------------------------------------
 
 const periodRows = [

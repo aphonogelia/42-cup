@@ -172,29 +172,31 @@ async function insertNewRows(db, rows) {
   return data ?? [];
 }
 
-// Insert every missing milestone. The highest one is the event; the lower ones
-// are written with seeded = true in the same statement, so nothing has to be
-// patched afterwards. When the highest one already exists, nothing is returned.
-async function insertMilestone({ db, userId, kind, thresholds, keyFor, metaFor, prefix }) {
+// Insert every missing milestone. Only the one the counter sits on exactly is
+// an event: a missing milestone below the current value was passed while no
+// check ran (backfill not run, day played elsewhere), so it is written with
+// seeded = true instead of replaying old history. Lower silent repairs never
+// suppress a real crossing.
+async function insertMilestone({ db, userId, kind, value, thresholds, keyFor, metaFor, prefix }) {
   if (thresholds.length === 0) return null;
 
   const known = await existingKeys(db, userId, prefix);
-  const missing = thresholds.filter((value) => !known.has(keyFor(value)));
+  const missing = thresholds.filter((threshold) => !known.has(keyFor(threshold)));
   if (missing.length === 0) return null;
 
-  // The highest threshold is the event, even when it is already stored: a lower
-  // missing one is then just a silent repair and must not be returned.
-  const highest = thresholds[thresholds.length - 1];
-  const rows = missing.map((value) => ({
+  const reached = thresholds[thresholds.length - 1] === value ? value : null;
+  const rows = missing.map((threshold) => ({
     user_id: userId,
-    key: keyFor(value),
+    key: keyFor(threshold),
     kind,
-    meta: metaFor(value),
-    seeded: value !== highest,
+    meta: metaFor(threshold),
+    seeded: threshold !== reached,
   }));
 
   const inserted = await insertNewRows(db, rows);
-  const event = inserted.find((row) => row.seeded === false && row.key === keyFor(highest));
+  if (reached == null) return null;
+
+  const event = inserted.find((row) => row.seeded === false && row.key === keyFor(reached));
   return event ? { key: event.key, kind: event.kind, meta: event.meta } : null;
 }
 
@@ -243,6 +245,7 @@ export async function checkAchievements({
     db,
     userId,
     kind: 'words',
+    value: data.stats.wordsFound,
     thresholds: wordThresholds(data.stats.wordsFound),
     keyFor: wordKey,
     metaFor: (count) => ({ count }),
@@ -254,6 +257,7 @@ export async function checkAchievements({
     db,
     userId,
     kind: 'streak',
+    value: data.stats.streakPlayed.longest,
     thresholds: streakThresholds(data.stats.streakPlayed.longest),
     keyFor: streakKey,
     metaFor: (days) => ({ days }),
