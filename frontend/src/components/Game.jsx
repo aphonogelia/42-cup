@@ -86,7 +86,7 @@ function AnimatedAnswer({ answer }) {
   );
 }
 
-export default function Game({ userLogin, orderIndex, onWordUpdate, onProgressChanged, nextOrderIndex, onNext }) {
+export default function Game({ userLogin, orderIndex, onWordUpdate, onProgressChanged, onWordFinished, nextOrderIndex, onNext }) {
   const [wordState, setWordState] = useState(null);
   const [currentGuess, setCurrentGuess] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
@@ -108,10 +108,12 @@ export default function Game({ userLogin, orderIndex, onWordUpdate, onProgressCh
   const syncGeneration = useRef(0);
   const syncInFlight = useRef(-1);
   const onProgressChangedRef = useRef(onProgressChanged);
+  const onWordFinishedRef = useRef(onWordFinished);
 
   useEffect(() => {
     onProgressChangedRef.current = onProgressChanged;
-  }, [onProgressChanged]);
+    onWordFinishedRef.current = onWordFinished;
+  }, [onProgressChanged, onWordFinished]);
 
   // Loads the authoritative state for the current word. Used on mount and
   // whenever the tab comes back into focus, so a word played (or finished) on
@@ -303,6 +305,12 @@ export default function Game({ userLogin, orderIndex, onWordUpdate, onProgressCh
 
         const nextStatus = result.status ?? wordState.status;
         if (nextStatus !== 'in_progress') setFinished(result);
+
+        // Same moment as the win/fail panel: App schedules the achievement
+        // check off this, not off the guess response.
+        if (nextStatus !== 'in_progress') {
+          onWordFinishedRef.current?.(wordState.word_id);
+        }
 
         // Update the tab square from the exact response the grid just used, so
         // its timer/status can never lag behind the board.

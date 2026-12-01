@@ -55,6 +55,7 @@ export default function PeriodLeaderboard({ mode, viewerId, scope, me, refreshTo
       .then((d) => {
         if (cancelled) return;
         setData(d);
+        setError('');
         if (isMonthly) setMonths(d.months ?? null);
         setLoading(false);
       })
@@ -76,6 +77,7 @@ export default function PeriodLeaderboard({ mode, viewerId, scope, me, refreshTo
         .then((d) => {
           if (cancelled) return;
           setData(d);
+          setError('');
           if (isMonthly) setMonths(d.months ?? null);
         })
         .catch((err) => {

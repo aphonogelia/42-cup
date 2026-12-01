@@ -104,6 +104,11 @@
 
   --lila: #af9fd6;
 
+  /* Achievement accents */
+  --cyan: #4CC9F0;
+  --orange: #FF9F43;
+  --pink: #FF6FA3;
+
   --tile-correct: #0fbd49;
   --tile-present: #e0e264;
   --tile-absent: #3a4147;
@@ -154,6 +159,9 @@ body.theme-light {
   --text-faint: #7d8982;
   --tile-empty-border: #d1c7b6;
   --amber: #d3cd1d;
+  --cyan: #1B9AD0;
+  --orange: #E07B10;
+  --pink: #E0457F;
 }
 
 button {

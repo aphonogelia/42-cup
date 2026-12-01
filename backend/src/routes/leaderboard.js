@@ -163,6 +163,44 @@ async function fetchPeriodRows(params, db = supabase) {
   return rankRows(data ?? []);
 }
 
+// The rows a monthly board is built from, ranked with the board's own tie-break.
+// Shared by GET /monthly and the achievements check so the rank rule cannot
+// drift between the two.
+export async function fetchMonthlyBoardRows(month, {
+  scope = '42',
+  db = supabase,
+  today = getBerlinDateKey(),
+} = {}) {
+  const match = MONTH_RE.exec(month);
+  if (!match) throw new Error(`Invalid month: ${month}`);
+
+  const from = `${month}-01`;
+  const daysInMonth = lastDayOfMonth(Number(match[1]), Number(match[2]));
+  const monthEnd = `${month}-${String(daysInMonth).padStart(2, '0')}`;
+  // Never count days that have not happened yet.
+  const to = month === today.slice(0, 7) ? today : monthEnd;
+
+  const rows = await fetchPeriodRows({
+    p_from: from,
+    p_to: to,
+    p_min_days: LEADERBOARD_RULES.monthlyMinDays,
+    p_try_penalty: LEADERBOARD_RULES.tryPenaltySeconds,
+    p_longevity_max: LEADERBOARD_RULES.longevityMax,
+    p_longevity_days: daysInMonth,
+    p_fail_weight: LEADERBOARD_RULES.failPenaltyWeight,
+    p_today: today,
+    p_scope: scope,
+  }, db);
+
+  return { from, to, daysInMonth, rows };
+}
+
+// Rank of one user on a month's board, or null when they are absent/unqualified.
+export async function monthlyRankForUser(userId, month, options = {}) {
+  const { rows } = await fetchMonthlyBoardRows(month, options);
+  return rows.find((row) => row.user_id === userId)?.rank ?? null;
+}
+
 // Distinct draw dates, newest first (cached). Shared by /dates and /meta.
 async function loadDates() {
   const cached = getCachedLeaderboardDates();
@@ -476,38 +514,26 @@ export default async function leaderboardRoutes(fastify, options = {}) {
     const currentMonth = today.slice(0, 7);
     const month = request.query.month || currentMonth;
 
-    const match = MONTH_RE.exec(month);
     if (month > currentMonth) return reply.code(400).send({ error: 'month is in the future' });
 
     const isCurrent = month === currentMonth;
-    const from = `${month}-01`;
-    const monthEnd = `${month}-${String(lastDayOfMonth(Number(match[1]), Number(match[2]))).padStart(2, '0')}`;
-    // Never count days that have not happened yet.
-    const to = isCurrent ? today : monthEnd;
     const minDays = LEADERBOARD_RULES.monthlyMinDays;
-    // The longevity bonus is measured against the whole month, even while it is running.
-    const daysInMonth = lastDayOfMonth(Number(match[1]), Number(match[2]));
 
     try {
-      const payload = await loadPeriod(`monthly:${scope}:${month}:${minDays}`, isCurrent, async () => ({
-        month,
-        scope,
-        from,
-        to,
-        isCurrent,
-        thresholds: monthlyThresholds(daysInMonth),
-        rows: projectPeriodRows(scope, await fetchPeriodRows({
-          p_from: from,
-          p_to: to,
-          p_min_days: minDays,
-          p_try_penalty: LEADERBOARD_RULES.tryPenaltySeconds,
-          p_longevity_max: LEADERBOARD_RULES.longevityMax,
-          p_longevity_days: daysInMonth,
-          p_fail_weight: LEADERBOARD_RULES.failPenaltyWeight,
-          p_today: today,
-          p_scope: scope,
-        }, db)),
-      }));
+      const payload = await loadPeriod(`monthly:${scope}:${month}:${minDays}`, isCurrent, async () => {
+        const board = await fetchMonthlyBoardRows(month, { scope, db, today });
+
+        return {
+          month,
+          scope,
+          from: board.from,
+          to: board.to,
+          isCurrent,
+          // The longevity bonus is measured against the whole month, even while it is running.
+          thresholds: monthlyThresholds(board.daysInMonth),
+          rows: projectPeriodRows(scope, board.rows),
+        };
+      });
 
       // Computed per request, outside the period cache: the picker must pick up
       // a month that just reached the threshold. A failure here only hides the

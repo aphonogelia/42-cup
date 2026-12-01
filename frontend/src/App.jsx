@@ -10,6 +10,7 @@ import AnnouncementModal from './components/AnnouncementModal.jsx';
 import JoinHandleModal from './components/JoinHandleModal.jsx';
 import Stats from './components/Stats.jsx';
 import LegalFooter from './components/LegalFooter.jsx';
+import AchievementLayer from './components/AchievementLayer.jsx';
 import { CONTACT_EMAIL, IMPRESSUM, PRIVACY } from './legal.js';
 
 const PROGRESS_CACHE_PREFIX = 'wordel-progress';
@@ -379,7 +380,11 @@ export default function App() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showAnnouncement, setShowAnnouncement] = useState(false);
   const [guestHandlePrompt, setGuestHandlePrompt] = useState(false);
+  // Append-only: AchievementLayer dedupes by key, and the backend never sends
+  // the same key twice. Replacing the list would drop an event mid-toast.
+  const [achievementEvents, setAchievementEvents] = useState([]);
   const shareCopiedTimeoutRef = useRef(null);
+  const openCheckRef = useRef(null);
   const [theme, setTheme] = useState(() => {
     if (typeof window === 'undefined') return 'dark';
     return window.localStorage.getItem('wordel-theme') || 'dark';
@@ -423,6 +428,47 @@ export default function App() {
       prev.map((w) => (w.order_index === orderIndex ? { ...w, ...patch } : w))
     );
   }, []);
+
+  // Cosmetic only: the server decides what was earned, this only asks. A failure
+  // is logged and never touches the game.
+  const runAchievementCheck = useCallback(async (trigger, wordId) => {
+    try {
+      const result = await api.achievementsCheck(
+        wordId ? { trigger, wordId: String(wordId) } : { trigger }
+      );
+      const earned = result?.achievements;
+      if (Array.isArray(earned) && earned.length > 0) {
+        setAchievementEvents((prev) => [...prev, ...earned]);
+      }
+    } catch (err) {
+      console.warn('achievement check failed:', err);
+    }
+  }, []);
+
+  // Once per account per app load. This is the call that delivers a monthly
+  // rank on the first open of a month; guests are answered with an empty list.
+  useEffect(() => {
+    if (!authChecked) return;
+
+    if (!user?.id) {
+      openCheckRef.current = null;
+      return;
+    }
+    if (openCheckRef.current === user.id) return;
+
+    openCheckRef.current = user.id;
+    setAchievementEvents([]);
+    runAchievementCheck('open');
+  }, [authChecked, user?.id, runAchievementCheck]);
+
+  // Fires with the win/fail panel, then waits 800 ms so the achievement toast
+  // does not land on top of it.
+  const handleWordFinished = useCallback((wordId) => {
+    if (wordId == null) return;
+    window.setTimeout(() => {
+      runAchievementCheck('solve', wordId);
+    }, 800);
+  }, [runAchievementCheck]);
 
   // Keep the localStorage snapshot in step with whatever the tabs show.
   useEffect(() => {
@@ -779,6 +825,7 @@ export default function App() {
                 orderIndex={selectedOrderIndex}
                 onWordUpdate={applyWordUpdate}
                 onProgressChanged={refreshProgress}
+                onWordFinished={handleWordFinished}
                 nextOrderIndex={getNextOpenWord(words, selectedOrderIndex)}
                 onNext={() => setSelectedOrderIndex(getNextOpenWord(words, selectedOrderIndex))}
               />
@@ -844,6 +891,8 @@ export default function App() {
           onDone={handleGuestHandleSaved}
         />
       )}
+      {/* Root-level and outside the view switch, so it survives navigation. */}
+      <AchievementLayer events={achievementEvents} />
     </div >
   );
 }

@@ -374,23 +374,26 @@ function DailyLeaderboard({ totalWords, viewerIsPrivate, viewerId, scope, me, re
   const [selectedDate, setSelectedDate] = useState(null);
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [retryToken, setRetryToken] = useState(0);
   // activePlayer shapes:
   //   { type: 'view', userId, login }   -> show WordTimesPopup
   //   { type: 'viewer-private' }        -> viewer must go public to see anyone's results
   const [activePlayer, setActivePlayer] = useState(null);
   const skipNextFetch = useRef(false);
 
-  const fetchLeaderboard = useCallback((date, { resetRows = false } = {}) => {
+  const fetchLeaderboard = useCallback((date) => {
     let cancelled = false;
 
-    if (resetRows) {
-      setRows(null);
-    }
+    setLoading(true);
+    setError('');
 
     api
       .leaderboard(date, scope)
       .then((data) => {
         if (cancelled) return;
+        setLoading(false);
+        setError('');
         setRows(data.rows);
         if (!date) {
           skipNextFetch.current = true;
@@ -399,6 +402,7 @@ function DailyLeaderboard({ totalWords, viewerIsPrivate, viewerId, scope, me, re
       })
       .catch((err) => {
         if (cancelled) return;
+        setLoading(false);
         if (isJoinRequired(err)) {
           onJoinRequired();
           return;
@@ -424,8 +428,8 @@ function DailyLeaderboard({ totalWords, viewerIsPrivate, viewerId, scope, me, re
       skipNextFetch.current = false;
       return;
     }
-    return fetchLeaderboard(selectedDate, { resetRows: true });
-  }, [selectedDate, fetchLeaderboard, refreshToken]);
+    return fetchLeaderboard(selectedDate);
+  }, [selectedDate, fetchLeaderboard, refreshToken, retryToken]);
 
   // A popup opened in one scope must not survive into the other.
   useEffect(() => {
@@ -502,7 +506,7 @@ function DailyLeaderboard({ totalWords, viewerIsPrivate, viewerId, scope, me, re
 
   return (
     <div>
-      <AlertModal message={error} onClose={() => setError('')} />
+      <AlertModal message={rows ? error : ''} onClose={() => setError('')} />
 
       {activePlayer?.type === 'view' && effectiveDate && (
         <WordTimesPopup
@@ -581,17 +585,26 @@ function DailyLeaderboard({ totalWords, viewerIsPrivate, viewerId, scope, me, re
         )}
       </div>
 
-      {!datesLoaded ? (
+      {error && !rows && !loading ? (
+        // Same shape as the monthly and all-time boards: a request that never
+        // produced rows shows the failure and a retry, never a spinner forever.
+        <div className="empty-state" role="alert">
+          <p className="period-error">{error}</p>
+          <button
+            type="button"
+            className="info-btn"
+            onClick={() => setRetryToken((n) => n + 1)}
+          >
+            Retry
+          </button>
+        </div>
+      ) : !datesLoaded || !rows ? (
         loader
-      ) : !rows || rows.length === 0 ? (
-        !rows ? (
-          loader
-        ) : (
-          <div className="empty-state">No entries yet. Be the first.</div>
-        )
+      ) : rows.length === 0 ? (
+        <div className="empty-state">No entries yet. Be the first.</div>
       ) : (
         tiers.map((tier) => (
-          <div className="ledger-tier" key={tier.words_found}>
+          <div className={`ledger-tier${loading ? ' is-refreshing' : ''}`} key={tier.words_found}>
             <div className="ledger-tier-label">
               {tier.words_found}/{totalWords ?? tier.words_found} solved
             </div>

@@ -106,6 +106,9 @@ export const api = {
   guesses: (wordResultId) => request(`/api/word-results/${wordResultId}/guesses`),
   loginUrl: () => `${API_URL}/api/auth/42`,
   stats: () => request('/api/stats/me'),
+  // The server decides what was earned; the client only asks and renders.
+  achievementsCheck: (body) =>
+    request('/api/achievements/check', { method: 'POST', body: JSON.stringify(body) }),
 };
 
 export { ApiError, API_URL, TOKEN_KEY };

@@ -12,6 +12,7 @@ import wordResultsRoutes from './routes/wordResults.js';
 import statsRoutes from './routes/stats.js';
 import guestRoutes from './routes/guest.js';
 import publicStatsRoutes from './routes/publicStats.js';
+import achievementsRoutes from './routes/achievements.js';
 
 
 const fastify = Fastify({ logger: true, trustProxy: true });
@@ -45,6 +46,7 @@ await fastify.register(wordResultsRoutes);
 await fastify.register(statsRoutes);
 await fastify.register(guestRoutes);
 await fastify.register(publicStatsRoutes);
+await fastify.register(achievementsRoutes);
 
 async function refreshDailyDraw() {
   await ensureDailyDraw({ drawDate: getBerlinDateKey() });

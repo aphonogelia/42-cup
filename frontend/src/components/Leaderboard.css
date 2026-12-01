@@ -432,8 +432,10 @@ body.theme-light .status-dot.not_started {
 }
 
 /* A newly picked month keeps the previous rows on screen, dimmed, instead of
-   collapsing the table back to a spinner. */
-.period-list.is-refreshing {
+   collapsing the table back to a spinner. The daily tiers do the same when a
+   different day is picked. */
+.period-list.is-refreshing,
+.ledger-tier.is-refreshing {
   opacity: 0.5;
 }
 
