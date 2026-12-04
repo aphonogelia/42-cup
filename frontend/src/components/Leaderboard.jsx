@@ -372,7 +372,10 @@ function DailyLeaderboard({ totalWords, viewerIsPrivate, viewerId, scope, me, re
   const [dates, setDates] = useState([]);
   const [datesLoaded, setDatesLoaded] = useState(false);
   const [selectedDate, setSelectedDate] = useState(null);
-  const [rows, setRows] = useState(null);
+  // Tagged with the scope it was fetched for: open rows carry no user_id and 42
+  // rows carry no handle, so one scope's rows must never render under the other.
+  const [rowsPayload, setRowsPayload] = useState(null);
+  const rows = rowsPayload?.scope === scope ? rowsPayload.rows : null;
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
@@ -394,7 +397,7 @@ function DailyLeaderboard({ totalWords, viewerIsPrivate, viewerId, scope, me, re
         if (cancelled) return;
         setLoading(false);
         setError('');
-        setRows(data.rows);
+        setRowsPayload({ scope, rows: data.rows });
         if (!date) {
           skipNextFetch.current = true;
           setSelectedDate(data.date);
