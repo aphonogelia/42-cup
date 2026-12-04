@@ -175,7 +175,7 @@ function describe(e) {
   switch (e.kind) {
     case 'words':
       return {
-        t: `${m.count} WORDS`, u: 'solved since you joined',
+        t: `${m.count} WORDS SOLVED`, u: 'since you joined',
         tier: m.count >= 1500 ? 3 : 2, accent: ACCENT.amber, art: A.rocket,
       };
     case 'streak': {
@@ -187,7 +187,7 @@ function describe(e) {
     }
     case 'month_rank':
       return {
-        t: `#${m.rank} OF ${String(m.month || '').toUpperCase()}`, u: 'monthly leaderboard',
+        t: `#${m.rank} IN ${String(m.month || '').toUpperCase()}`, u: 'monthly leaderboard',
         tier: m.rank === 1 ? 3 : 2, accent: { 1: ACCENT.amber, 2: ACCENT.cyan, 3: ACCENT.orange }[m.rank] || ACCENT.amber,
         art: (x) => A.crown(x, m.rank),
       };
@@ -272,7 +272,19 @@ export default function AchievementLayer({ events = [], onShown, onBusyChange })
       if (!s.raf) s.raf = requestAnimationFrame(tick);
       return Math.max(0, ...list.map((sp) => (sp.delay || 0) + sp.dur));
     };
-    return () => { removeEventListener('resize', resize); cancelAnimationFrame(s.raf); clearTimeout(s.timer); };
+    // StrictMode re-runs this effect after cancelling the frame above. Sprites
+    // queued by an earlier play() are still in the ref, so pick the loop back up.
+    if (s.sprites.length || s.parts.length) s.raf = requestAnimationFrame(tick);
+
+    return () => {
+      removeEventListener('resize', resize);
+      cancelAnimationFrame(s.raf);
+      // StrictMode runs this cleanup once on mount and re-runs the effect: a
+      // stale handle here would stop s.play() from ever scheduling a frame.
+      s.raf = 0;
+      // s.timer belongs to the queue, not to this effect: clearing it here killed
+      // the queue right after the first toast whenever the effect re-ran.
+    };
   }, []);
 
   // Queue: biggest tier first, one at a time
@@ -303,8 +315,21 @@ export default function AchievementLayer({ events = [], onShown, onBusyChange })
         else notify(false);
       }, ms);
     };
+    // Exposed so the toast can be clicked through: skip the current card and
+    // start the next one now instead of waiting for its timer.
+    s.pump = pump;
+    s.notify = notify;
     pump();
   }, [events]);
+
+  const skipToast = () => {
+    const s = st.current;
+    clearTimeout(s.timer);
+    s.busy = false;
+    setToast(null);
+    if (s.queue.length) s.pump?.();
+    else s.notify?.(false);
+  };
 
   return (
     <>
@@ -312,7 +337,8 @@ export default function AchievementLayer({ events = [], onShown, onBusyChange })
       <canvas ref={cv} aria-hidden="true" style={{ position: 'fixed', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 999 }} />
       {toast && (
         <div key={toast.id} className="ach-toast" role="status" aria-live="polite"
-          style={{ '--ach-accent': toast.accent, '--ach-out': `${(toast.ms + 600) / 1000}s` }} onClick={() => setToast(null)}>
+          style={{ '--ach-accent': toast.accent, '--ach-out': `${(toast.ms + 600) / 1000}s` }} onClick={skipToast}
+          title="Skip to the next achievement">
           <div className="t">{toast.t}</div>
           {toast.u && <div className="s">{toast.u}</div>}
         </div>
