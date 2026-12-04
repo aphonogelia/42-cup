@@ -38,7 +38,11 @@ export default function PeriodLeaderboard({ mode, viewerId, scope, me, refreshTo
   const isOpen = scope === 'open';
   const [months, setMonths] = useState(null); // monthly board only, newest first
   const [month, setMonth] = useState(null); // null = whatever the server defaults to
-  const [data, setData] = useState(null);
+  // The payload is tagged with the scope it was fetched for. Open rows carry no
+  // login/user_id and 42 rows carry no handle, so rendering one scope's rows
+  // under the other scope's flag blanks the player column and collides the keys.
+  const [payload, setPayload] = useState(null);
+  const data = payload?.scope === scope ? payload.value : null;
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
@@ -54,7 +58,7 @@ export default function PeriodLeaderboard({ mode, viewerId, scope, me, refreshTo
     fetchPeriod(isMonthly, month, scope)
       .then((d) => {
         if (cancelled) return;
-        setData(d);
+        setPayload({ scope, value: d });
         setError('');
         if (isMonthly) setMonths(d.months ?? null);
         setLoading(false);
@@ -76,7 +80,7 @@ export default function PeriodLeaderboard({ mode, viewerId, scope, me, refreshTo
       fetchPeriod(isMonthly, month, scope)
         .then((d) => {
           if (cancelled) return;
-          setData(d);
+          setPayload({ scope, value: d });
           setError('');
           if (isMonthly) setMonths(d.months ?? null);
         })

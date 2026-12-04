@@ -383,6 +383,9 @@ export default function App() {
   // Append-only: AchievementLayer dedupes by key, and the backend never sends
   // the same key twice. Replacing the list would drop an event mid-toast.
   const [achievementEvents, setAchievementEvents] = useState([]);
+  // True from the moment an achievement is queued until its animation ends. The
+  // next-word button waits for it, so a fast player can't skip the toast.
+  const [achievementsBusy, setAchievementsBusy] = useState(false);
   const shareCopiedTimeoutRef = useRef(null);
   const openCheckRef = useRef(null);
   const [theme, setTheme] = useState(() => {
@@ -429,13 +432,12 @@ export default function App() {
     );
   }, []);
 
-  // Cosmetic only: the server decides what was earned, this only asks. A failure
-  // is logged and never touches the game.
-  const runAchievementCheck = useCallback(async (trigger, wordId) => {
+  // App load only: the monthly rank and any milestone missed while away. Solves
+  // carry their own awards in the guess response, so they are not asked for here.
+  // Cosmetic only: a failure is logged and never touches the game.
+  const runAchievementCheck = useCallback(async () => {
     try {
-      const result = await api.achievementsCheck(
-        wordId ? { trigger, wordId: String(wordId) } : { trigger }
-      );
+      const result = await api.achievementsCheck({ trigger: 'open' });
       const earned = result?.achievements;
       if (Array.isArray(earned) && earned.length > 0) {
         setAchievementEvents((prev) => [...prev, ...earned]);
@@ -443,6 +445,50 @@ export default function App() {
     } catch (err) {
       console.warn('achievement check failed:', err);
     }
+  }, []);
+
+  // Dev-only preview: ?ach=one_try queues that toast, ?ach=all queues every kind,
+  // and window.__ach(kind, meta) fires one from the console. Never in a build.
+  const previewedRef = useRef(false);
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+
+    const SAMPLE = {
+      words: { count: 500 },
+      streak: { days: 30 },
+      month_rank: { rank: 1, month: 'November' },
+      fastest_word: { time: '0:18' },
+      fastest_day: { time: '6:42' },
+      one_try: { time: '0:12' },
+      two_try: { time: '0:31' },
+    };
+
+    const fire = (kind, meta) => {
+      if (!SAMPLE[kind] && !meta) return;
+      // A fresh key every shot: the layer dedupes by key, so re-using one would
+      // silently drop the second run.
+      const key = `dev-${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      setAchievementEvents((prev) => [...prev, { key, kind, meta: meta ?? SAMPLE[kind] }]);
+    };
+    window.__ach = fire;
+
+    const wanted = new URLSearchParams(window.location.search).get('ach');
+    // StrictMode runs this effect twice in dev: fire the URL preview once.
+    if (wanted && !previewedRef.current) {
+      previewedRef.current = true;
+      const kinds = wanted === 'all' ? Object.keys(SAMPLE) : wanted.split(',');
+      kinds.forEach((kind) => {
+        const name = kind.trim();
+        // The crown changes colour with the rank, so preview all three.
+        if (name === 'month_rank' && wanted === 'all') {
+          [1, 2, 3].forEach((rank) => fire('month_rank', { rank, month: 'November' }));
+        } else {
+          fire(name);
+        }
+      });
+    }
+
+    return () => { delete window.__ach; };
   }, []);
 
   // Once per account per app load. This is the call that delivers a monthly
@@ -458,17 +504,21 @@ export default function App() {
 
     openCheckRef.current = user.id;
     setAchievementEvents([]);
-    runAchievementCheck('open');
+    runAchievementCheck();
   }, [authChecked, user?.id, runAchievementCheck]);
 
   // Fires with the win/fail panel, then waits 800 ms so the achievement toast
-  // does not land on top of it.
-  const handleWordFinished = useCallback((wordId) => {
-    if (wordId == null) return;
+  // does not land on top of it. The awards arrive with the guess response: the
+  // backend claims them on the write path, so nothing is lost if we never ask.
+  const handleWordFinished = useCallback((achievements) => {
+    if (!Array.isArray(achievements) || achievements.length === 0) return;
+    // Claim the flag now, not when the toast appears: the button is already on
+    // screen during the 800 ms delay before the win panel makes room.
+    setAchievementsBusy(true);
     window.setTimeout(() => {
-      runAchievementCheck('solve', wordId);
+      setAchievementEvents((prev) => [...prev, ...achievements]);
     }, 800);
-  }, [runAchievementCheck]);
+  }, []);
 
   // Keep the localStorage snapshot in step with whatever the tabs show.
   useEffect(() => {
@@ -826,6 +876,7 @@ export default function App() {
                 onWordUpdate={applyWordUpdate}
                 onProgressChanged={refreshProgress}
                 onWordFinished={handleWordFinished}
+                achievementsBusy={achievementsBusy}
                 nextOrderIndex={getNextOpenWord(words, selectedOrderIndex)}
                 onNext={() => setSelectedOrderIndex(getNextOpenWord(words, selectedOrderIndex))}
               />
@@ -892,7 +943,7 @@ export default function App() {
         />
       )}
       {/* Root-level and outside the view switch, so it survives navigation. */}
-      <AchievementLayer events={achievementEvents} />
+      <AchievementLayer events={achievementEvents} onBusyChange={setAchievementsBusy} />
     </div >
   );
 }

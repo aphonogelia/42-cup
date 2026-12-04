@@ -9,3 +9,7 @@
 .supref
 
 .envsupa
+
+# backup.sh
+backup.env
+backups/

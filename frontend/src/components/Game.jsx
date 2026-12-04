@@ -86,7 +86,7 @@ function AnimatedAnswer({ answer }) {
   );
 }
 
-export default function Game({ userLogin, orderIndex, onWordUpdate, onProgressChanged, onWordFinished, nextOrderIndex, onNext }) {
+export default function Game({ userLogin, orderIndex, onWordUpdate, onProgressChanged, onWordFinished, nextOrderIndex, onNext, achievementsBusy = false }) {
   const [wordState, setWordState] = useState(null);
   const [currentGuess, setCurrentGuess] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
@@ -307,9 +307,9 @@ export default function Game({ userLogin, orderIndex, onWordUpdate, onProgressCh
         if (nextStatus !== 'in_progress') setFinished(result);
 
         // Same moment as the win/fail panel: App schedules the achievement
-        // check off this, not off the guess response.
+        // toast off this. The awards themselves came back with the guess.
         if (nextStatus !== 'in_progress') {
-          onWordFinishedRef.current?.(wordState.word_id);
+          onWordFinishedRef.current?.(result.achievements);
         }
 
         // Update the tab square from the exact response the grid just used, so
@@ -378,7 +378,11 @@ export default function Game({ userLogin, orderIndex, onWordUpdate, onProgressCh
   }, [handleKey]);
 
 
-  const showNextWordButton = finished && nextOrderIndex != null && nextOrderIndex !== orderIndex;
+  // Held back while an achievement animation plays: the toast is the reward, and
+  // advancing the board would cut it short. The effect above refocuses the button
+  // when it comes back.
+  const showNextWordButton =
+    finished && nextOrderIndex != null && nextOrderIndex !== orderIndex && !achievementsBusy;
 
   useEffect(() => {
     if (showNextWordButton) {

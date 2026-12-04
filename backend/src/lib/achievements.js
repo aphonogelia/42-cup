@@ -8,10 +8,10 @@ import { monthlyRankForUser } from '../routes/leaderboard.js';
 // insert is the claim. Everything in here works on the same definitions as the
 // stats API (valid_results + computeStats), never on a second counting rule.
 
-export const WORDS_MILESTONES = [100, 200, 500, 1000, 1500, 2000];
-export const WORDS_STEP = 500;
-export const STREAK_MILESTONES = [30, 100, 200, 300, 365, 500];
-export const STREAK_STEP = 100;
+export const WORDS_MILESTONES = [100];
+export const WORDS_STEP = 100;
+export const STREAK_MILESTONES = [7, 14, 30, 50, 75, 100, 150, 200];
+export const STREAK_STEP = 50;
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -42,6 +42,8 @@ export const streakKey = (days) => `streak_${days}`;
 export const monthKey = (month) => `month_${month}`;
 export const fastestWordKey = (wordId) => `fastest_word_${wordId}`;
 export const fastestDayKey = (drawDate) => `fastest_day_${drawDate}`;
+export const oneTryKey = (wordId) => `one_try_${wordId}`;
+export const twoTryKey = (wordId) => `two_try_${wordId}`;
 
 // 'YYYY-MM-DD' -> the 'YYYY-MM' of the month before it (Berlin date key in).
 export function previousMonthKey(dateKey) {
@@ -64,11 +66,35 @@ export function formatClock(seconds) {
 
 // The same numbers GET /api/stats/me sees: valid_results (flagged days gone,
 // unfinished past words = failed) plus the per-day word totals from `words`.
+// `words` only changes when a day is drawn, so its per-day count is cached for
+// a few minutes: without it every achievement check scans the whole draw table,
+// which grows by 5 rows a day forever.
+const DAY_COUNTS_TTL_MS = 5 * 60_000;
+const dayCountsCache = new WeakMap(); // db -> { value, expiresAt }
+
+async function loadDateCounts(db) {
+  const cached = dayCountsCache.get(db);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+
+  const dateRows = await fetchAll(() =>
+    db.from('words').select('draw_date').order('draw_date', { ascending: true }).order('id')
+  );
+
+  const countsMap = new Map();
+  for (const row of dateRows) {
+    countsMap.set(row.draw_date, (countsMap.get(row.draw_date) ?? 0) + 1);
+  }
+  const dateCounts = [...countsMap.entries()]
+    .map(([draw_date, total]) => ({ draw_date, total }))
+    .sort((a, b) => a.draw_date.localeCompare(b.draw_date));
+
+  dayCountsCache.set(db, { value: dateCounts, expiresAt: Date.now() + DAY_COUNTS_TTL_MS });
+  return dateCounts;
+}
+
 export async function loadUserStats(db, userId, todayKey = getBerlinDateKey()) {
-  const [dateRows, results] = await Promise.all([
-    fetchAll(() =>
-      db.from('words').select('draw_date').order('draw_date', { ascending: true }).order('id')
-    ),
+  const [dateCounts, results] = await Promise.all([
+    loadDateCounts(db),
     fetchAll(() =>
       db
         .from('valid_results')
@@ -79,14 +105,6 @@ export async function loadUserStats(db, userId, todayKey = getBerlinDateKey()) {
         .order('word_result_id')
     ),
   ]);
-
-  const countsMap = new Map();
-  for (const row of dateRows) {
-    countsMap.set(row.draw_date, (countsMap.get(row.draw_date) ?? 0) + 1);
-  }
-  const dateCounts = [...countsMap.entries()]
-    .map(([draw_date, total]) => ({ draw_date, total }))
-    .sort((a, b) => a.draw_date.localeCompare(b.draw_date));
 
   return { results, dateCounts, stats: computeStats(results, dateCounts, todayKey) };
 }
@@ -272,6 +290,22 @@ export async function checkAchievements({
       : null;
 
   if (current?.status === 'solved') {
+    // Solved on the first or second try, keyed by word: every occurrence is its
+    // own event, and the key stops a retried request from repeating it.
+    if (current.nb_tries === 1 || current.nb_tries === 2) {
+      const oneTry = current.nb_tries === 1;
+      const key = oneTry ? oneTryKey(current.word_id) : twoTryKey(current.word_id);
+      const [row] = await insertNewRows(db, [
+        {
+          user_id: userId,
+          key,
+          kind: oneTry ? 'one_try' : 'two_try',
+          meta: { time: formatClock(current.time_seconds) },
+        },
+      ]);
+      if (row) achievements.push({ key: row.key, kind: row.kind, meta: row.meta });
+    }
+
     const fastestWord = fastestWordSeconds(data.results, current);
     if (fastestWord != null) {
       const key = fastestWordKey(current.word_id);
