@@ -383,6 +383,9 @@ export default function App() {
   // Append-only: AchievementLayer dedupes by key, and the backend never sends
   // the same key twice. Replacing the list would drop an event mid-toast.
   const [achievementEvents, setAchievementEvents] = useState([]);
+  // True from the moment an achievement is queued until its animation ends. The
+  // next-word button waits for it, so a fast player can't skip the toast.
+  const [achievementsBusy, setAchievementsBusy] = useState(false);
   const shareCopiedTimeoutRef = useRef(null);
   const openCheckRef = useRef(null);
   const [theme, setTheme] = useState(() => {
@@ -465,6 +468,9 @@ export default function App() {
   // backend claims them on the write path, so nothing is lost if we never ask.
   const handleWordFinished = useCallback((achievements) => {
     if (!Array.isArray(achievements) || achievements.length === 0) return;
+    // Claim the flag now, not when the toast appears: the button is already on
+    // screen during the 800 ms delay before the win panel makes room.
+    setAchievementsBusy(true);
     window.setTimeout(() => {
       setAchievementEvents((prev) => [...prev, ...achievements]);
     }, 800);
@@ -826,6 +832,7 @@ export default function App() {
                 onWordUpdate={applyWordUpdate}
                 onProgressChanged={refreshProgress}
                 onWordFinished={handleWordFinished}
+                achievementsBusy={achievementsBusy}
                 nextOrderIndex={getNextOpenWord(words, selectedOrderIndex)}
                 onNext={() => setSelectedOrderIndex(getNextOpenWord(words, selectedOrderIndex))}
               />
@@ -892,7 +899,7 @@ export default function App() {
         />
       )}
       {/* Root-level and outside the view switch, so it survives navigation. */}
-      <AchievementLayer events={achievementEvents} />
+      <AchievementLayer events={achievementEvents} onBusyChange={setAchievementsBusy} />
     </div >
   );
 }

@@ -86,7 +86,7 @@ function AnimatedAnswer({ answer }) {
   );
 }
 
-export default function Game({ userLogin, orderIndex, onWordUpdate, onProgressChanged, onWordFinished, nextOrderIndex, onNext }) {
+export default function Game({ userLogin, orderIndex, onWordUpdate, onProgressChanged, onWordFinished, nextOrderIndex, onNext, achievementsBusy = false }) {
   const [wordState, setWordState] = useState(null);
   const [currentGuess, setCurrentGuess] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
@@ -378,7 +378,11 @@ export default function Game({ userLogin, orderIndex, onWordUpdate, onProgressCh
   }, [handleKey]);
 
 
-  const showNextWordButton = finished && nextOrderIndex != null && nextOrderIndex !== orderIndex;
+  // Held back while an achievement animation plays: the toast is the reward, and
+  // advancing the board would cut it short. The effect above refocuses the button
+  // when it comes back.
+  const showNextWordButton =
+    finished && nextOrderIndex != null && nextOrderIndex !== orderIndex && !achievementsBusy;
 
   useEffect(() => {
     if (showNextWordButton) {

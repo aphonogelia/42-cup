@@ -126,8 +126,8 @@ const A = {
 
   // Appears in the center, grows while spinning ~2 turns, settles upright, holds, shrinks away.
   // The clover is redrawn every frame as single-glyph particles so it can rotate; sparkles go blue -> green.
-  clover: ({ W, H, c, P }, big) => {
-    const sz = big ? 32 : 28, cw = sz * 0.6, lh = sz * 1.12;
+  clover: ({ W, H, c, P }) => {
+    const sz = 28, cw = sz * 0.6, lh = sz * 1.12;
     const C = hex(c.cyan, '#4CC9F0'), G = hex(c.good, '#0fbd49');
     return [{
       lines: [], size: sz, color: '#000', dur: 3600,
@@ -145,7 +145,7 @@ const A = {
           }
         });
         if (p > 0.1 && R() < 0.6) {
-          for (let i = 0; i < (big ? 3 : 2); i++) {
+          for (let i = 0; i < 2; i++) {
             const a = R() * 6.28, rr = 70 + R() * 100;
             P(x + Math.cos(a) * rr * k, y + Math.sin(a) * rr * 0.85 * k, ['*', '+', '·'][(R() * 3) | 0], mix(C, G, R()),
               (R() - 0.5) * 0.4, -0.4 - R() * 0.4, 0, 30 + R() * 20, 12 + R() * 10);
@@ -196,9 +196,9 @@ function describe(e) {
     case 'fastest_day':
       return { t: 'NEW FASTEST DAY', u: m.time || '', tier: 3, accent: ACCENT.cyan, art: A.vformation };
     case 'one_try':
-      return { t: 'SOLVED IN 1 TRY', u: m.time || '', tier: 3, accent: ACCENT.good, art: (x) => A.clover(x, false) };
+      return { t: 'SOLVED IN 1 TRY', u: m.time || '', tier: 3, accent: ACCENT.good, art: A.clover };
     case 'two_try':
-      return { t: 'SOLVED IN 2 TRIES', u: m.time || '', tier: 2, accent: ACCENT.good, art: (x) => A.clover(x, false) };
+      return { t: 'SOLVED IN 2 TRIES', u: m.time || '', tier: 2, accent: ACCENT.good, art: A.clover };
     default:
       return null;
   }
