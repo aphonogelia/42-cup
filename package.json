@@ -1,7 +1,9 @@
 {
   "scripts": {
     "backup": "bash supabase/backup.sh",
-    "db:link": "bash supabase/link-branch.sh"
+    "db:link": "bash supabase/link-branch.sh",
+    "db:push:dev": "bash supabase/db-push.sh dev",
+    "db:push:prod": "bash supabase/db-push.sh prod"
   },
   "devDependencies": {
     "supabase": "^3.4.0"
