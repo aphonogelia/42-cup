@@ -128,6 +128,10 @@ function describe(e) {
       return { t: 'NEW FASTEST WORD', u: m.time || '', tier: 2, art: A.vformation };
     case 'fastest_day':
       return { t: 'NEW FASTEST DAY', u: m.time || '', tier: 3, art: A.vformation };
+    case 'one_try':
+      return { t: 'SOLVED IN 1 TRY', u: m.time || '', tier: 3, art: A.vformation };
+    case 'two_try':
+      return { t: 'SOLVED IN 2 TRIES', u: m.time || '', tier: 2, art: A.vformation };
     default:
       return null;
   }

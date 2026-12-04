@@ -429,13 +429,12 @@ export default function App() {
     );
   }, []);
 
-  // Cosmetic only: the server decides what was earned, this only asks. A failure
-  // is logged and never touches the game.
-  const runAchievementCheck = useCallback(async (trigger, wordId) => {
+  // App load only: the monthly rank and any milestone missed while away. Solves
+  // carry their own awards in the guess response, so they are not asked for here.
+  // Cosmetic only: a failure is logged and never touches the game.
+  const runAchievementCheck = useCallback(async () => {
     try {
-      const result = await api.achievementsCheck(
-        wordId ? { trigger, wordId: String(wordId) } : { trigger }
-      );
+      const result = await api.achievementsCheck({ trigger: 'open' });
       const earned = result?.achievements;
       if (Array.isArray(earned) && earned.length > 0) {
         setAchievementEvents((prev) => [...prev, ...earned]);
@@ -458,17 +457,18 @@ export default function App() {
 
     openCheckRef.current = user.id;
     setAchievementEvents([]);
-    runAchievementCheck('open');
+    runAchievementCheck();
   }, [authChecked, user?.id, runAchievementCheck]);
 
   // Fires with the win/fail panel, then waits 800 ms so the achievement toast
-  // does not land on top of it.
-  const handleWordFinished = useCallback((wordId) => {
-    if (wordId == null) return;
+  // does not land on top of it. The awards arrive with the guess response: the
+  // backend claims them on the write path, so nothing is lost if we never ask.
+  const handleWordFinished = useCallback((achievements) => {
+    if (!Array.isArray(achievements) || achievements.length === 0) return;
     window.setTimeout(() => {
-      runAchievementCheck('solve', wordId);
+      setAchievementEvents((prev) => [...prev, ...achievements]);
     }, 800);
-  }, [runAchievementCheck]);
+  }, []);
 
   // Keep the localStorage snapshot in step with whatever the tabs show.
   useEffect(() => {

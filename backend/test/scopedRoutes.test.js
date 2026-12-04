@@ -101,9 +101,14 @@ test('the 31st handle-availability check in a minute is rate limited', async (t)
 test('the cheat check is not skipped for guests', async () => {
   const source = await readFile(new URL('../src/routes/game.js', import.meta.url), 'utf8');
 
-  assert.equal(source.includes('request.user.guest'), false);
   assert.match(
     source,
     /outcome === 'accepted' && \(updated\.status === 'solved' \|\| updated\.status === 'failed'\)/
   );
+
+  // Achievements are skipped for guests, but the cheat check above must not be:
+  // look only at the code that runs before checkPlayerForCheating is called.
+  const cheatAt = source.indexOf('checkPlayerForCheating(');
+  assert.notEqual(cheatAt, -1);
+  assert.equal(source.slice(0, cheatAt).includes('request.user.guest'), false);
 });

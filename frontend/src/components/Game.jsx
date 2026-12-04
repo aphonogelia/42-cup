@@ -307,9 +307,9 @@ export default function Game({ userLogin, orderIndex, onWordUpdate, onProgressCh
         if (nextStatus !== 'in_progress') setFinished(result);
 
         // Same moment as the win/fail panel: App schedules the achievement
-        // check off this, not off the guess response.
+        // toast off this. The awards themselves came back with the guess.
         if (nextStatus !== 'in_progress') {
-          onWordFinishedRef.current?.(wordState.word_id);
+          onWordFinishedRef.current?.(result.achievements);
         }
 
         // Update the tab square from the exact response the grid just used, so

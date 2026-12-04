@@ -6,6 +6,7 @@ import { config } from '../config.js';
 import { ensureDailyDraw, getBerlinDateKey, DEFAULT_DRAW_COUNT } from '../lib/dailyDraw.js';
 import { invalidateLeaderboard, invalidateWordTimes } from '../lib/leaderboardCache.js';
 import { checkPlayerForCheating } from '../lib/cheatDetection.js';
+import { checkAchievements } from '../lib/achievements.js';
 import { resolveSubmissionId, SubmissionIdError } from '../lib/submissionId.js';
 
 function visibleStartedAt(result) {
@@ -267,6 +268,25 @@ export default async function gameRoutes(fastify) {
 
     fastify.log.info({ ms: Math.round(performance.now() - requestStarted) }, 'guess request');
 
+    // Awarded on the write path, not by a follow-up client call: a solve whose
+    // tab closes before the achievement check still earns its milestones.
+    let achievements = [];
+    if (
+      outcome === 'accepted' &&
+      (updated.status === 'solved' || updated.status === 'failed') &&
+      !request.user.guest
+    ) {
+      try {
+        achievements = await checkAchievements({
+          userId: request.user.id,
+          trigger: 'solve',
+          wordId: updated.status === 'solved' ? String(word.id) : undefined,
+        });
+      } catch (error) {
+        fastify.log.error(error, 'achievement check failed');
+      }
+    }
+
     return {
       outcome,
       feedback: rpc.feedback,
@@ -275,6 +295,7 @@ export default async function gameRoutes(fastify) {
       time_seconds: updated.time_seconds,
       started_at: updated.started_at,
       guesses: rpc.guesses,
+      achievements,
       answer: updated.status !== 'in_progress' ? word.answer : undefined,
     };
   });

@@ -22,21 +22,23 @@ const USER = 'u-1';
 
 // --- pure rules ---------------------------------------------------------------
 
-test('word milestones: fixed list up to 2000, then every 500', () => {
+test('word milestones: every 100 from 100, forever', () => {
   assert.deepEqual(wordThresholds(0), []);
   assert.deepEqual(wordThresholds(99), []);
   assert.deepEqual(wordThresholds(100), [100]);
-  assert.deepEqual(wordThresholds(499), [100, 200]);
-  assert.deepEqual(wordThresholds(2000), [100, 200, 500, 1000, 1500, 2000]);
-  assert.deepEqual(wordThresholds(2600), [100, 200, 500, 1000, 1500, 2000, 2500]);
-  assert.deepEqual(wordThresholds(3600).at(-1), 3500);
+  assert.deepEqual(wordThresholds(499), [100, 200, 300, 400]);
+  assert.deepEqual(wordThresholds(500), [100, 200, 300, 400, 500]);
+  assert.deepEqual(wordThresholds(1000).at(-1), 1000);
+  assert.deepEqual(wordThresholds(3600).at(-1), 3600);
 });
 
-test('streak milestones: fixed list up to 500, then every 100', () => {
-  assert.deepEqual(streakThresholds(29), []);
-  assert.deepEqual(streakThresholds(30), [30]);
-  assert.deepEqual(streakThresholds(365), [30, 100, 200, 300, 365]);
-  assert.deepEqual(streakThresholds(640), [30, 100, 200, 300, 365, 500, 600]);
+test('streak milestones: 7 14 30 50 75 100 150 200, then every 50', () => {
+  assert.deepEqual(streakThresholds(6), []);
+  assert.deepEqual(streakThresholds(7), [7]);
+  assert.deepEqual(streakThresholds(14), [7, 14]);
+  assert.deepEqual(streakThresholds(200), [7, 14, 30, 50, 75, 100, 150, 200]);
+  assert.deepEqual(streakThresholds(349), [7, 14, 30, 50, 75, 100, 150, 200, 250, 300]);
+  assert.deepEqual(streakThresholds(640), [7, 14, 30, 50, 75, 100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600]);
 });
 
 test('previous month key and its English label stay on the Berlin calendar', () => {
@@ -145,12 +147,12 @@ function createFakeDb({ words = [], results = [], flags = [], periodRows = [], a
 }
 
 const word = (id, drawDate, orderIndex) => ({ id, draw_date: drawDate, order_index: orderIndex });
-const solved = (wordId, drawDate, timeSeconds, orderIndex = 1) => ({
+const solved = (wordId, drawDate, timeSeconds, orderIndex = 1, nbTries = 3) => ({
   user_id: USER,
   word_id: wordId,
   word_result_id: `wr-${wordId}`,
   status: 'solved',
-  nb_tries: 2,
+  nb_tries: nbTries,
   time_seconds: timeSeconds,
   draw_date: drawDate,
   order_index: orderIndex,
@@ -197,6 +199,33 @@ test('matching (not beating) the best word returns nothing', async () => {
   });
 
   assert.deepEqual(await check(db, { trigger: 'solve', wordId: '2' }), []);
+});
+
+test('a one-try solve returns one_try, a two-try solve returns two_try', async () => {
+  const db = createFakeDb({
+    words: [
+      word(1, '2026-11-30', 1), word(2, '2026-12-01', 1), word(3, '2026-12-01', 2),
+    ],
+    // 1 was solved in 5 tries, 2 on the first try, 3 on the second.
+    results: [
+      solved(1, '2026-11-30', 40, 1, 5),
+      solved(2, '2026-12-01', 20, 1, 1),
+      solved(3, '2026-12-01', 30, 2, 2),
+    ],
+  });
+
+  const firstTry = await check(db, { trigger: 'solve', wordId: '2' });
+  assert.deepEqual(firstTry.find((a) => a.kind === 'one_try'), {
+    key: 'one_try_2', kind: 'one_try', meta: { time: '0:20' },
+  });
+
+  const secondTry = await check(db, { trigger: 'solve', wordId: '3' });
+  assert.deepEqual(secondTry.find((a) => a.kind === 'two_try'), {
+    key: 'two_try_3', kind: 'two_try', meta: { time: '0:30' },
+  });
+
+  // The claim is per word: re-checking the same word never repeats it.
+  assert.equal((await check(db, { trigger: 'solve', wordId: '3' })).filter((a) => a.kind === 'two_try').length, 0);
 });
 
 test('completing a day faster than every previous day returns fastest_day', async () => {
@@ -253,15 +282,16 @@ test('a missing lower milestone is repaired silently when the highest one is alr
   const db = createFakeDb({
     ...manySolved(600),
     achievements: [
-      { user_id: USER, key: 'words_500', kind: 'words', meta: { count: 500 }, seeded: false },
+      { user_id: USER, key: 'words_600', kind: 'words', meta: { count: 600 }, seeded: false },
     ],
   });
 
-  // thresholds are [100, 200, 500]; 500 already exists, so 100 and 200 are a
-  // silent repair, not a new achievement.
+  // thresholds are 100..600; the one the counter sits on is already stored, so
+  // every missing lower milestone is a silent repair, not a new achievement.
   assert.deepEqual(await check(db, { trigger: 'open' }), []);
-  assert.equal(db.tables.user_achievements.find((row) => row.key === 'words_100').seeded, true);
-  assert.equal(db.tables.user_achievements.find((row) => row.key === 'words_200').seeded, true);
+  for (const n of [100, 200, 300, 400, 500]) {
+    assert.equal(db.tables.user_achievements.find((row) => row.key === `words_${n}`).seeded, true);
+  }
 });
 
 test('after the backfill, a long-time player gets nothing on open', async () => {
