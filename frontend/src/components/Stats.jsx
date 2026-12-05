@@ -129,7 +129,7 @@ function DistributionCard({ data }) {
         })}
 
         <div className="guess-row guess-row--missed">
-          <span className="guess-n">✕</span>
+          <span className="guess-n">{"404"}</span>
           <div className="guess-track">
             <div className="guess-bar" style={{ width: `${barWidth(missed)}%` }} />
           </div>
@@ -286,12 +286,6 @@ export default function Stats({ isGuest = false }) {
 
         <TimeCard data={data} />
 
-        <StreaksCard data={data} />
-      </div>
-
-      <div className="stats-col">
-        <DistributionCard data={data} />
-
         {(!isGuest || DEMO_MODE) && (
           <StatGroup title="Podium finishes" bare className="stats-area-podium">
             <PodiumLines
@@ -303,6 +297,12 @@ export default function Stats({ isGuest = false }) {
             />
           </StatGroup>
         )}
+      </div>
+
+      <div className="stats-col">
+        <DistributionCard data={data} />
+
+        <StreaksCard data={data} />
       </div>
     </div>
   );

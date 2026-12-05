@@ -4,7 +4,7 @@
   gap: 16px;
 }
 
-/* General, time and streaks on the left; distribution and podium on the right. */
+/* General, time and podium on the left; distribution and streaks on the right. */
 .stats-col {
   flex: 1;
   min-width: 0;
@@ -25,8 +25,8 @@
 
   .stats-area-general { order: 1; }
   .stats-area-time { order: 2; }
-  .stats-area-streaks { order: 3; }
-  .stats-area-distri { order: 4; }
+  .stats-area-distri { order: 3; }
+  .stats-area-streaks { order: 4; }
   .stats-area-podium { order: 5; }
 }
 
@@ -176,7 +176,7 @@
 
 .guess-row {
   display: grid;
-  grid-template-columns: 14px 1fr 32px 34px 36px;
+  grid-template-columns: 40px 1fr 32px 34px 36px;
   align-items: center;
   gap: 8px;
 }
