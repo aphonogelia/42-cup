@@ -60,7 +60,7 @@ const colors = () => {
 const ART = {
   crown: (r) => ['  _   _   _  ', ' | \\_/ \\_/ | ', ` |    ${r}    | `, ' |_________| '],
   plane: [' \\\\ ', '=={>', ' // '],
-  flame: ['    (    ', '   ) )   ', '  ( ( )  ', '  ) \\_/( ', ' (  )  )  ', '  \\_____/ '],
+  flame: ['    (    ', '   ) )   ', '  ( ( )  ', '  ) \\_/( ', ' (  )  ) ', ' \\_____/ '],
   // Lightning bolt ASCII art by Gilo94 (signature line left out); 21 columns wide, tip at the bottom left.
   bolt: [
     '             zeeeeee-',
