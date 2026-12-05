@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { CONTACT_EMAIL } from './legal.js';
 
 function linkify(text) {
@@ -44,6 +44,20 @@ function Block({ block }) {
  * has no router and does not need one for two static pages.
  */
 export default function LegalDialog({ page, onClose }) {
+  const cardRef = useRef(null);
+  const restoreFocusRef = useRef(null);
+
+  // Focus goes into the dialog and back to the opener on close.
+  useEffect(() => {
+    restoreFocusRef.current = document.activeElement;
+    cardRef.current?.focus();
+
+    return () => {
+      const previous = restoreFocusRef.current;
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+  }, []);
+
   useEffect(() => {
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') onClose();
@@ -63,6 +77,8 @@ export default function LegalDialog({ page, onClose }) {
   return (
     <div className="legal-overlay" role="presentation" onClick={onClose}>
       <section
+        ref={cardRef}
+        tabIndex={-1}
         className="legal-card"
         role="dialog"
         aria-modal="true"

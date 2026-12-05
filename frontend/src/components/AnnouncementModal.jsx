@@ -3,12 +3,13 @@ import { useEffect, useRef } from 'react';
 // One-time notice for the Open board. Escape, the close button and the backdrop
 // all dismiss it; the parent records that it was seen.
 export default function AnnouncementModal({ isGuest, onClose }) {
-  const cardRef = useRef(null);
+  const okRef = useRef(null);
   const restoreFocusRef = useRef(null);
 
+  // Focus the OK button so Enter dismisses; focus returns to the opener on close.
   useEffect(() => {
     restoreFocusRef.current = document.activeElement;
-    cardRef.current?.focus();
+    okRef.current?.focus();
 
     return () => {
       const previous = restoreFocusRef.current;
@@ -27,8 +28,6 @@ export default function AnnouncementModal({ isGuest, onClose }) {
   return (
     <div className="info-overlay" role="presentation" onClick={onClose}>
       <section
-        ref={cardRef}
-        tabIndex={-1}
         className="info-card announcement-card"
         role="dialog"
         aria-modal="true"
@@ -51,7 +50,7 @@ export default function AnnouncementModal({ isGuest, onClose }) {
           </p>
 
           <div className="announcement-actions">
-            <button type="button" className="announcement-btn" onClick={onClose}>
+            <button ref={okRef} type="button" className="announcement-btn" onClick={onClose}>
               Got it
             </button>
           </div>
