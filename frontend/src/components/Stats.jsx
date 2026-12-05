@@ -3,9 +3,6 @@ import { api } from '../api.js';
 import { formatTime } from '../lib/formatTime.js';
 import './Stats.css';
 
-
-const PODIUM_HEIGHTS = { left: 58, middle: 84, right: 38 };
-
 function formatDateLabel(dateStr) {
   return new Date(`${dateStr}T00:00:00`).toLocaleDateString(undefined, {
     month: 'short',
@@ -13,58 +10,18 @@ function formatDateLabel(dateStr) {
   });
 }
 
-function GuessDistribution({ distribution }) {
-  const counts = [1, 2, 3, 4, 5, 6].map((n) => distribution[n] ?? 0);
-  const total = counts.reduce((a, b) => a + b, 0);
-  const max = Math.max(...counts, 1);
-  let cumulative = 0;
-
+function StatGroup({ title, children, bare = false, className = '' }) {
   return (
-    <div className="stats-distribution-h">
-      {[1, 2, 3, 4, 5, 6].map((n, i) => {
-        const count = counts[i];
-        const pct = max > 0 ? (count / max) * 100 : 0;
-        const freqPct = total > 0 ? (count / total) * 100 : 0;
-        cumulative += count;
-        const cumPct = total > 0 ? (cumulative / total) * 100 : 0;
-
-        return (
-          <div className="stats-dist-row" key={n}>
-            <span className="stats-dist-n">{n}</span>
-            <div className="stats-dist-track-h">
-              <div
-                className="stats-dist-bar-h"
-                style={{ width: `${Math.max(pct, count > 0 ? 4 : 0)}%` }}
-              />
-            </div>
-            <div className="stats-dist-numbers">
-              <span className="stats-dist-count-h">{count}</span>
-              <span className="stats-dist-freq">
-                {total > 0 ? `${freqPct.toFixed(0)}%` : '—'}
-              </span>
-              <span className="stats-dist-cum">
-                {total > 0 ? `${cumPct.toFixed(0)}%` : '—'}
-              </span>
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function StatGroup({ title, children, bare = false }) {
-  return (
-    <div className="stats-group">
+    <div className={`stats-group${className ? ` ${className}` : ''}`}>
       <p className="stats-group-title">{title}</p>
       {bare ? children : <div className="stats-cols">{children}</div>}
     </div>
   );
 }
 
-function StatBlock({ value, label, sub, compact = false }) {
+function StatBlock({ value, label, sub }) {
   return (
-    <div className={`stat-block${compact ? ' stat-block--compact' : ''}`}>
+    <div className="stat-block">
       <span className="stat-block-value">{value}</span>
       <span className="stat-block-label">{label}</span>
       {sub && <span className="stat-block-sub">{sub}</span>}
@@ -72,58 +29,232 @@ function StatBlock({ value, label, sub, compact = false }) {
   );
 }
 
-function StreakBlock({ label, current, longest }) {
+function GeneralCard({ data }) {
+  const solved = data.wordsFound ?? 0;
+  const counts = [1, 2, 3, 4, 5, 6].map((n) => data.guessDistribution?.[n] ?? 0);
+  const tries = counts.reduce((sum, count, i) => sum + count * (i + 1), 0);
+  const avgTries = solved > 0 ? tries / solved : null;
+
   return (
-    <div className="stat-block">
-      <span className="stat-block-label">{label}</span>
-      <div className="streak-pair">
-        <div className="streak-pair-item">
-          <span className="streak-pair-value">{current}</span>
-          <span className="streak-pair-tag">current</span>
-        </div>
-        <div className="streak-pair-item">
-          <span className="streak-pair-value">{longest}</span>
-          <span className="streak-pair-tag">best</span>
-        </div>
-      </div>
-    </div>
+    <StatGroup title="General" className="stats-area-general">
+      <StatBlock
+        value={avgTries != null ? avgTries.toFixed(1) : '—'}
+        label="Average tries"
+      />
+      <StatBlock
+        value={data.fastestDay ? formatTime(data.fastestDay.total_time) : '—'}
+        label="Fastest day"
+        sub={data.fastestDay ? `All 5 · ${formatDateLabel(data.fastestDay.draw_date)}` : null}
+      />
+      <StatBlock
+        value={data.fastestSolve ? formatTime(data.fastestSolve.time_seconds) : '—'}
+        label="Fastest word"
+        sub={data.fastestSolve ? data.fastestSolve.answer : null}
+      />
+    </StatGroup>
   );
 }
 
-function Podium({ top1, top3, top5, total }) {
-  const columns = [
-    { position: 'left', label: 'Top 3', value: top3 },
-    { position: 'middle', label: 'Top 1', value: top1 },
-    { position: 'right', label: 'Top 5', value: top5 },
+// The median anchors the spread; deciles and quartiles stay small so long
+// values like "4m 10s" still fit on one line in a half-width card.
+const TIME_MARKS = [
+  { key: 'd1', label: 'd1' },
+  { key: 'q1', label: 'q1' },
+  { key: 'median', label: 'median' },
+  { key: 'q3', label: 'q3' },
+  { key: 'd9', label: 'd9' },
+];
+
+// Deploy-window fallback: an older backend still returns the quartiles only.
+function timePercentiles(data) {
+  if (data.wordTimePercentiles) return data.wordTimePercentiles;
+  const quartiles = data.wordTimeQuartiles ?? {};
+  return { d1: null, q1: quartiles.q1, median: quartiles.q2, q3: quartiles.q3, d9: null };
+}
+
+function TimeCard({ data }) {
+  const times = timePercentiles(data);
+
+  return (
+    <StatGroup title="Time per word" bare className="stats-area-time">
+      <div className="time-marks">
+        {TIME_MARKS.map(({ key, label }) => (
+          <div className={`time-mark${key === 'median' ? ' time-mark--median' : ''}`} key={key}>
+            <span className="time-mark-value">{formatTime(times[key])}</span>
+            <span className="time-mark-label">{label}</span>
+          </div>
+        ))}
+      </div>
+    </StatGroup>
+  );
+}
+
+function DistributionCard({ data }) {
+  const solved = data.wordsFound ?? 0;
+  const played = data.wordsStarted ?? 0;
+  const missed = Math.max(0, played - solved);
+  const counts = [1, 2, 3, 4, 5, 6].map((n) => data.guessDistribution?.[n] ?? 0);
+  const max = Math.max(...counts, missed, 1);
+  const solvedPct = played > 0 ? (solved / played) * 100 : null;
+  // Keep a non-zero bar visible: one word out of hundreds is still a sliver.
+  const barWidth = (count) => (count > 0 ? Math.max((count / max) * 100, 2) : 0);
+  let cumulative = 0;
+
+  return (
+    <StatGroup title="Guess distribution" bare className="stats-area-distri">
+      <div className="distribution-head">
+        <span className="distribution-pct">
+          {solvedPct != null ? `${solvedPct.toFixed(1)}%` : '—'}
+        </span>
+        <span className="distribution-sub">{solved} of {played} words solved</span>
+      </div>
+
+      <div className="guesses-list">
+        {counts.map((count, i) => {
+          const freq = played > 0 ? (count / played) * 100 : 0;
+          cumulative += count;
+          const cum = played > 0 ? (cumulative / played) * 100 : 0;
+
+          return (
+            <div className="guess-row" key={i + 1}>
+              <span className="guess-n">{i + 1}</span>
+              <div className="guess-track">
+                <div className="guess-bar" style={{ width: `${barWidth(count)}%` }} />
+              </div>
+              <span className="guess-count">{count}</span>
+              <span className="guess-pct" title="Share of played words">{freq.toFixed(0)}%</span>
+              <span className="guess-cum" title="Cumulative share">{cum.toFixed(0)}%</span>
+            </div>
+          );
+        })}
+
+        <div className="guess-row guess-row--missed">
+          <span className="guess-n">✕</span>
+          <div className="guess-track">
+            <div className="guess-bar" style={{ width: `${barWidth(missed)}%` }} />
+          </div>
+          <span className="guess-count">{missed}</span>
+          <span className="guess-pct" title="Share of played words">
+            {played > 0 ? ((missed / played) * 100).toFixed(0) : 0}%
+          </span>
+          <span className="guess-cum" title="Cumulative share">100%</span>
+        </div>
+      </div>
+    </StatGroup>
+  );
+}
+
+function StreaksCard({ data }) {
+  const rows = [
+    { key: 'played', label: 'Played', streak: data.streakPlayed },
+    { key: 'solved', label: 'All solved', streak: data.streakSolved },
   ];
 
   return (
-    <div className="podium">
-      {columns.map((col) => {
-        const pct = total > 0 ? Math.round((col.value / total) * 100) : null;
-        return (
-          <div className="podium-col" key={col.position}>
-            <div className="podium-figures">
-              <span className="podium-pct">{pct != null ? `${pct}%` : '—'}</span>
-              <span className="podium-value">{col.value}</span>
-            </div>
-            <div
-              className={`podium-block podium-block--${col.position}`}
-              style={{ height: `${PODIUM_HEIGHTS[col.position]}px` }}
-            />
-            <span className="podium-label">{col.label}</span>
+    <StatGroup title="Streaks" bare className="stats-area-streaks">
+      <div className="streak-table">
+        <div className="streak-head">
+          <span />
+          <span>Current</span>
+          <span>Best</span>
+        </div>
+        {rows.map(({ key, label, streak }) => (
+          <div className="streak-row" key={key}>
+            <span className="streak-name">{label}</span>
+            <span className="streak-number">{streak?.current ?? 0}</span>
+            <span className="streak-number">{streak?.longest ?? 0}</span>
           </div>
-        );
-      })}
+        ))}
+      </div>
+    </StatGroup>
+  );
+}
+
+const ORDINALS = { 1: '1st', 2: '2nd', 3: '3rd' };
+
+function monthName(month) {
+  return new Date(`${month}-01T00:00:00`).toLocaleDateString(undefined, {
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+// Daily counts on one line, then one line per monthly top-3 finish.
+function PodiumLines({ top1, top3, top5, monthlyRanks }) {
+  const daily = [
+    { rank: 1, count: top1 },
+    { rank: 3, count: top3 },
+    { rank: 5, count: top5 },
+  ].filter((line) => line.count > 0);
+
+  if (monthlyRanks.length === 0 && daily.length === 0) {
+    return <p className="podium-empty">No podium finishes yet.</p>;
+  }
+
+  return (
+    <div className="podium-lines">
+      {daily.length > 0 && (
+        <div className="podium-section">
+          <p className="podium-section-label">Daily</p>
+          <div className="podium-summary">
+            {daily.map(({ rank, count }) => (
+              <span key={rank}>
+                <span className="podium-summary-count">{count}×</span> top {rank}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {monthlyRanks.length > 0 && (
+        <div className="podium-section">
+          <p className="podium-section-label">Monthly</p>
+          {monthlyRanks.map(({ month, rank }) => (
+            <p className="podium-month" key={month}>
+              You ranked <span className="podium-month-rank">{ORDINALS[rank]}</span> in {monthName(month)}
+            </p>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
+
+// Dev-only: ?stats=demo paints the cards with sample numbers, so the layout can
+// be checked without waiting on a real account. Never in a build.
+const DEMO_STATS = import.meta.env.DEV
+  ? {
+      wordsFound: 590,
+      wordsStarted: 625,
+      guessDistribution: { 1: 1, 2: 23, 3: 96, 4: 191, 5: 182, 6: 97 },
+      fastestDay: { total_time: 133, draw_date: '2026-09-30' },
+      fastestSolve: { time_seconds: 0, answer: 'stare' },
+      wordTimePercentiles: { d1: 8, q1: 30, median: 55, q3: 115, d9: 250 },
+      top1: 7,
+      top3: 33,
+      top5: 57,
+      monthlyRanks: [
+        { month: '2026-11', rank: 1 },
+        { month: '2026-09', rank: 3 },
+      ],
+      streakPlayed: { current: 124, longest: 124 },
+      streakSolved: { current: 3, longest: 10 },
+    }
+  : null;
+
+const DEMO_MODE =
+  Boolean(DEMO_STATS) && new URLSearchParams(window.location.search).get('stats') === 'demo';
 
 export default function Stats({ isGuest = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (DEMO_MODE) {
+      setData(DEMO_STATS);
+      return;
+    }
+
     let cancelled = false;
     api
       .stats()
@@ -143,67 +274,30 @@ export default function Stats({ isGuest = false }) {
     );
   }
 
-  const pctSolved =
-    data.wordsStarted > 0 ? Math.round((data.wordsFound / data.wordsStarted) * 100) : null;
-
   return (
     <div className="stats-page">
+      <div className="stats-col">
+        <GeneralCard data={data} />
 
-      <StatGroup title="General">
-        <StatBlock
-          compact
-          value={pctSolved != null ? `${pctSolved}%` : '—'}
-          label="Words found"
-          sub={`${data.wordsFound} of ${data.wordsStarted}`}
-        />
-        <StatBlock
-          compact
-          value={data.fastestDay ? formatTime(data.fastestDay.total_time) : '—'}
-          label="Fastest day"
-          sub={data.fastestDay ? `All 5 · ${formatDateLabel(data.fastestDay.draw_date)}` : null}
-        />
-        <StatBlock
-          compact
-          value={data.fastestSolve ? formatTime(data.fastestSolve.time_seconds) : '—'}
-          label="Fastest word"
-          sub={data.fastestSolve ? data.fastestSolve.answer : null}
-        />
-      </StatGroup>
+        <TimeCard data={data} />
 
-      <StatGroup title="Guess distribution" bare>
-        <GuessDistribution distribution={data.guessDistribution} />
-      </StatGroup>
+        {(!isGuest || DEMO_MODE) && (
+          <StatGroup title="Podium finishes" bare className="stats-area-podium">
+            <PodiumLines
+              top1={data.top1}
+              top3={data.top3}
+              top5={data.top5}
+              monthlyRanks={data.monthlyRanks ?? []}
+            />
+          </StatGroup>
+        )}
+      </div>
 
-      <StatGroup title="Streaks">
-        <StreakBlock
-          label="All solved"
-          current={data.streakSolved.current}
-          longest={data.streakSolved.longest}
-        />
-        <StreakBlock
-          label="All played"
-          current={data.streakPlayed.current}
-          longest={data.streakPlayed.longest}
-        />
-      </StatGroup>
+      <div className="stats-col">
+        <DistributionCard data={data} />
 
-      <StatGroup title="Time per word">
-        <StatBlock compact value={formatTime(data.wordTimeQuartiles.q1)} label="Q1" />
-        <StatBlock compact value={formatTime(data.wordTimeQuartiles.q2)} label="Q2" />
-        <StatBlock compact value={formatTime(data.wordTimeQuartiles.q3)} label="Q3" />
-      </StatGroup>
-
-      {!isGuest && (
-        <StatGroup title="Podium finishes" bare>
-          <Podium top1={data.top1} top3={data.top3} top5={data.top5} total={data.daysStarted} />
-        </StatGroup>
-      )}
-
-      <StatGroup title="Perfect days">
-        <StatBlock value={data.daysAllSolved} label="All solved" />
-        <StatBlock value={data.daysAllPlayed} label="All played" />
-        <StatBlock value={data.daysStarted} label="Started" />
-      </StatGroup>
+        <StreaksCard data={data} />
+      </div>
     </div>
   );
 }

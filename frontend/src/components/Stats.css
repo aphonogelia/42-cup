@@ -1,41 +1,61 @@
 .stats-page {
-  column-count: 2;
-  column-gap: 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+/* Three cards on the left, the distribution alone on the right. */
+.stats-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 @media (max-width: 640px) {
   .stats-page {
-    column-count: 1;
+    flex-direction: column;
+    align-items: stretch;
   }
+
+  .stats-col {
+    display: contents;
+  }
+
+  .stats-area-general { order: 1; }
+  .stats-area-time { order: 2; }
+  .stats-area-distri { order: 3; }
+  .stats-area-streaks { order: 4; }
+  .stats-area-podium { order: 5; }
 }
 
 .stats-group {
   border: 1px solid var(--line);
-  padding: 14px 16px 16px;
+  padding: 16px;
   background: var(--surface);
-  break-inside: avoid;
-  margin-bottom: 14px;
+  margin: 0;
 }
 
 .stats-group-title {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10px;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
   color: var(--amber);
-  margin-bottom: 10px;
+  margin: 0 0 14px;
   opacity: 0.85;
   text-align: center;
 }
 
-/* column-based stat groups */
 .stats-cols {
   display: flex;
   align-items: flex-start;
   justify-content: space-around;
-  gap: 4px;
+  gap: 10px;
 }
 
+/* A card that holds one mark. */
 .stat-block {
   display: flex;
   flex-direction: column;
@@ -44,256 +64,280 @@
   gap: 4px;
   flex: 1;
   min-width: 0;
-  padding: 0 6px;
-}
-
-.stat-block + .stat-block {
-  border-left: 1px dashed var(--line);
+  padding: 4px 0 2px;
 }
 
 .stat-block-value {
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 600;
   color: var(--paper);
   line-height: 1;
-}
-
-.stat-block--compact .stat-block-value {
-  font-size: 20px;
-}
-
-.stat-block--compact .stat-block-sub {
-  font-size: 8px;
+  white-space: nowrap;
 }
 
 .stat-block-label {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9px;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
 }
 
 .stat-block-sub {
   font-family: var(--font-mono);
   font-size: 9px;
-  color: var(--text-muted);
-  opacity: 0.7;
+  color: var(--text-faint);
+  white-space: nowrap;
 }
 
-.stats-dist-track-h {
-  flex: 1;
-  height: 14px;
-  background: var(--line-soft);
-  overflow: hidden;
+.stat-block + .stat-block {
+  border-left: 1px dashed var(--line);
+  padding-left: 10px;
 }
 
-/* streak pair (current / best, same weight) */
-.streak-pair {
+/* Time per word: median anchors the spread. */
+.time-marks {
   display: flex;
-  gap: 14px;
-  margin-top: 4px;
+  align-items: flex-end;
+  padding: 2px 0 4px;
 }
 
-.streak-pair-item {
+.time-mark {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  padding: 0 6px;
 }
 
-.streak-pair-value {
+.time-mark--median {
+  flex: 1.35;
+}
+
+.time-mark-value {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 24px;
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.time-mark--median .time-mark-value {
+  font-size: 22px;
   font-weight: 600;
   color: var(--paper);
-  line-height: 1;
 }
 
-.streak-pair-tag {
+.time-mark + .time-mark {
+  border-left: 1px dashed var(--line);
+}
+
+/* The median stands alone: no rule on either side. */
+.time-mark--median,
+.time-mark--median + .time-mark {
+  border-left: 0;
+}
+
+.time-mark-label {
   font-family: var(--font-mono);
   font-size: 9px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--text-muted);
-  opacity: 0.7;
+  color: var(--text-faint);
 }
 
-/* podium: % leads, count is the small figure */
-.podium {
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 10px;
+.time-mark--median .time-mark-label {
+  color: var(--amber);
 }
 
-.podium-col {
+/* Guess distribution: solved share above the bars. */
+.distribution-head {
   display: flex;
   flex-direction: column;
   align-items: center;
-  flex: 0 1 auto;
-  width: 56px;
-  min-width: 0;
+  gap: 5px;
+  margin-bottom: 20px;
 }
 
-.podium-figures {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  margin-bottom: 6px;
-  flex-shrink: 0;
-}
-
-.podium-pct {
+.distribution-pct {
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 600;
   color: var(--paper);
   line-height: 1;
 }
 
-.podium-value {
+.distribution-sub {
   font-family: var(--font-mono);
   font-size: 10px;
   color: var(--text-muted);
 }
 
-.podium-block {
-  width: 100%;
-  flex-shrink: 0;
-}
-
-.podium-block--left {
-  background: color-mix(in srgb, var(--amber) 55%, var(--surface));
-}
-
-.podium-block--middle {
-  background: var(--amber);
-}
-
-.podium-block--right {
-  background: color-mix(in srgb, var(--amber) 30%, var(--surface));
-}
-
-.podium-label {
-  margin-top: 8px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
-
-/* horizontal guess distribution */
-.stats-distribution-h {
+.guesses-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  width: 90%;
+  gap: 10px;
+  width: 96%;
   margin: 0 auto;
 }
 
-.stats-distribution-h-full {
-  width: 100%;
-  margin: 0;
-}
-
-.stats-dist-row {
-  display: flex;
+.guess-row {
+  display: grid;
+  grid-template-columns: 14px 1fr 32px 34px 36px;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
-.stats-dist-n {
+.guess-n {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--text-dim, #9a9a9a);
-  width: 12px;
+  color: var(--text-muted);
   text-align: center;
 }
 
-.stats-dist-n-wide {
-  width: 28px;
-}
-
-.stats-dist-track-h {
-  flex: 1;
+.guess-track {
   height: 14px;
-  background: var(--surface, #1a1a1f);
+  background: var(--surface);
   overflow: hidden;
 }
 
-.stats-dist-bar-h {
+.guess-bar {
   height: 100%;
   background: var(--amber);
   transition: width 0.3s ease;
 }
 
-.stats-dist-count-h {
+.guess-row--missed .guess-bar {
+  background: color-mix(in srgb, var(--amber) 42%, var(--surface));
+}
+
+.guess-count {
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--paper);
-  width: 20px;
   text-align: right;
 }
 
-.stats-dist-numbers {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-/* .stats-dist-freq,
-.stats-dist-cum {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  min-width: 2.5rem;
-  text-align: right;
-} */
-
-.stats-dist-freq,
-.stats-dist-cum {
+.guess-pct,
+.guess-cum {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--text-dim, #9a9a9a);
-  width: 32px;
+  color: var(--text-faint);
   text-align: right;
 }
 
-/* consistency hero */
-.consistency-hero {
+/* Streaks: current and best as a small aligned table. */
+.streak-table {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding-bottom: 12px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--line);
+  gap: 4px;
+  width: 92%;
+  margin: 0 auto;
 }
 
-.consistency-hero-value {
+.streak-head,
+.streak-row {
+  display: grid;
+  grid-template-columns: 1fr 48px 48px;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.streak-head span {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-faint);
+  text-align: right;
+}
+
+.streak-name {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.streak-number {
   font-family: var(--font-display);
-  font-size: 40px;
+  font-size: 17px;
   font-weight: 600;
-  line-height: 1;
-  color: var(--amber);
+  color: var(--paper);
+  line-height: 1.3;
+  text-align: right;
 }
 
-.consistency-hero-label {
+/* Podium finishes: one line per monthly top-3 finish, then the daily counts. */
+.podium-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 96%;
+  margin: 0 auto;
+}
+
+.podium-month {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-muted);
+  text-align: left;
+}
+
+.podium-month-rank {
+  font-weight: 600;
+  color: var(--paper);
+}
+
+.podium-section + .podium-section {
+  margin-top: 14px;
+}
+
+.podium-section-label {
+  margin: 0 0 8px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-faint);
+}
+
+.podium-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: baseline;
+  gap: 6px 18px;
   font-family: var(--font-mono);
   font-size: 11px;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--paper);
-  margin-top: 4px;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
 }
 
-.consistency-hero-sub {
+.podium-summary-count {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--paper);
+}
+
+.podium-empty {
+  margin: 0;
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--text-dim, #9a9a9a);
-  opacity: 0.7;
+  color: var(--text-muted);
+  text-align: center;
 }
