@@ -313,12 +313,13 @@
   color: var(--text-faint);
 }
 
+/* Three equal columns so the daily counts are justified across the card. */
 .podium-summary {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-start;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   align-items: baseline;
-  gap: 6px 18px;
+  gap: 6px;
   font-family: var(--font-mono);
   font-size: 11px;
   text-transform: uppercase;
