@@ -16,6 +16,6 @@ export const LEADERBOARD_RULES = {
     globalMinDays: 15,        // complete days needed to be ranked on the all-time board
     tryPenaltySeconds: 20,    // cost of each extra try
     failPenaltyWeight: 3,     // each 1% of started words left unsolved makes the score failPenaltyWeight % worse
-    longevityMax: 0.10,       // max score reduction for participation
+    longevityMax: 0.20,       // max score reduction for participation
     allTimeLongevityDays: 60, // complete days needed for the full bonus on the global board
 };
