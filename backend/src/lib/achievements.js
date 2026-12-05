@@ -222,7 +222,8 @@ async function insertMilestone({ db, userId, kind, value, thresholds, keyFor, me
 // always leaves the row behind — a rank 1-3 as the event, anything else
 // (rank 4+, unqualified, never on the board) as a silent marker — so the
 // monthly board is never queried again for that month. A month that is not the
-// previous one is never looked at.
+// previous one is never looked at. The rank comes from the 42 board, which has
+// no guest rows, so guests skip this step entirely.
 async function monthRankAchievement({ db, userId, today }) {
   const previous = previousMonthKey(today);
   const key = monthKey(previous);
@@ -248,6 +249,7 @@ export async function checkAchievements({
   userId,
   trigger,
   wordId,
+  isGuest = false,
   today = getBerlinDateKey(),
 }) {
   const [flagged, data] = await Promise.all([
@@ -325,8 +327,10 @@ export async function checkAchievements({
     }
   }
 
-  const month = await monthRankAchievement({ db, userId, today });
-  if (month) achievements.push(month);
+  if (!isGuest) {
+    const month = await monthRankAchievement({ db, userId, today });
+    if (month) achievements.push(month);
+  }
 
   return achievements;
 }
