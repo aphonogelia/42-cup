@@ -45,10 +45,10 @@ npm test               # node --test
 npm run analyze:entropy -- --targets 3 --report /tmp/entropy.json
 
 # frontends
-cd frontend && npm install && npm run dev   # port 5173
+cd frontend && npm install && npm run dev   # port 5174
 npm run lint && npm run build
 
-cd stat && npm install && npm run dev
+cd stat && npm install && npm run dev       # port 5175
 npm run lint && npm run build
 ```
 
