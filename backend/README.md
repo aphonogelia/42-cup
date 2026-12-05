@@ -71,6 +71,24 @@ npm run dev     # local dev, auto-restart
 npm start       # production
 ```
 
+### Fake dev user
+
+`npm run dev:user` creates (or reuses) a fake 42 player in the dev database and
+prints a 30-day token, so you can test logged-in paths without OAuth:
+
+```bash
+npm run dev:user                                  # dev_fake / intra_id 999999
+npm run dev:user -- --login alice                 # another fake player
+npm run dev:user -- --login alice --token-only    # token for an existing row
+```
+
+Paste the printed line in the browser console
+(`localStorage.setItem('auth_token', '<token>')`) and reload. This is a regular
+user row, not a guest: the ledger and the 42 board apply. Guests get
+achievements too, except the 42 monthly rank. It
+writes to whatever `SUPABASE_URL` points at, so keep it on the dev project; the
+script refuses to run with `NODE_ENV=production` unless you pass `--force`.
+
 ## Deploy (Render)
 
 - New Web Service, connect the repo

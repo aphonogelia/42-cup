@@ -436,6 +436,23 @@ test('an unqualified month leaves a silent marker and is computed only once', as
   assert.equal(db.calls.monthly, 1);
 });
 
+test('a guest skips the 42 monthly board and gets no marker', async () => {
+  const db = createFakeDb({ periodRows });
+
+  assert.deepEqual(await check(db, { trigger: 'open', isGuest: true }), []);
+  assert.equal(db.calls.monthly, 0);
+  assert.equal(db.tables.user_achievements.length, 0);
+});
+
+test('a guest still earns word milestones', async () => {
+  const db = createFakeDb(manySolved(100));
+
+  assert.deepEqual(await check(db, { trigger: 'open', isGuest: true }), [
+    { key: 'words_100', kind: 'words', meta: { count: 100 } },
+  ]);
+  assert.equal(db.calls.monthly, 0);
+});
+
 // --- excluded users -----------------------------------------------------------
 
 test('a flagged user gets nothing and nothing is written', async () => {
@@ -490,28 +507,57 @@ test('a real user solve goes through the route schema and returns the payload sh
   assert.equal(bad.statusCode, 400);
 });
 
-test('a guest gets an empty list from the route and writes nothing', async (t) => {
+test('a guest earns personal achievements but never a month rank', async (t) => {
   const { default: Fastify } = await import('fastify');
   const { default: authPlugin } = await import('../src/plugins/auth-plugin.js');
   const { default: achievementsRoutes } = await import('../src/routes/achievements.js');
 
-  const db = createFakeDb({ periodRows });
+  const guestId = 'g-1';
+  const db = createFakeDb({
+    words: [word(1, '2026-12-01', 1)],
+    results: [{
+      user_id: guestId,
+      word_id: 1,
+      word_result_id: 'wr-1',
+      status: 'solved',
+      nb_tries: 1,
+      time_seconds: 20,
+      draw_date: '2026-12-01',
+      order_index: 1,
+      answer: 'tests',
+    }],
+    periodRows,
+  });
   const app = Fastify();
   await app.register(authPlugin);
   await app.register(achievementsRoutes, { db });
   await app.ready();
   t.after(() => app.close());
 
+  const headers = {
+    authorization: `Bearer ${app.issueGuestSession({ id: guestId, login: 'guest_ab12cd34' })}`,
+  };
+
   const res = await app.inject({
     method: 'POST',
     url: '/api/achievements/check',
-    headers: {
-      authorization: `Bearer ${app.issueGuestSession({ id: 'g-1', login: 'guest_ab12cd34' })}`,
-    },
-    payload: { trigger: 'open' },
+    headers,
+    payload: { trigger: 'solve', wordId: '1' },
   });
 
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.json(), { achievements: [] });
-  assert.equal(db.tables.user_achievements.length, 0);
+  assert.deepEqual(res.json(), {
+    achievements: [{ key: 'one_try_1', kind: 'one_try', meta: { time: '0:20' } }],
+  });
+  // The monthly rank is 42-only; a guest must not even query that board.
+  assert.equal(db.calls.monthly, 0);
+  assert.equal(db.tables.user_achievements.some((row) => row.kind === 'month_rank'), false);
+
+  // The list endpoint returns the guest's rows instead of short-circuiting.
+  const list = await app.inject({ method: 'GET', url: '/api/achievements', headers });
+  assert.equal(list.statusCode, 200);
+  assert.deepEqual(
+    list.json().achievements.map((row) => [row.key, row.kind]),
+    [['one_try_1', 'one_try']]
+  );
 });

@@ -9,6 +9,7 @@
     "sync:guesses": "node scripts/sync-guesses.js",
     "check:guesses": "node scripts/sync-guesses.js --check",
     "backfill:month-ranks": "node scripts/backfill-month-ranks.js",
+    "dev:user": "node scripts/dev-user.js",
     "test": "node --test",
     "lint": "eslint ."
   },

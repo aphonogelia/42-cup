@@ -492,7 +492,8 @@ export default function App() {
   }, []);
 
   // Once per account per app load. This is the call that delivers a monthly
-  // rank on the first open of a month; guests are answered with an empty list.
+  // rank on the first open of a month; guests get the other achievements but
+  // never a month rank.
   useEffect(() => {
     if (!authChecked) return;
 

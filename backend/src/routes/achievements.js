@@ -16,15 +16,15 @@ const CHECK_SCHEMA = {
 
 export function makeAchievementsHandler({ db = supabase } = {}) {
   return async function achievementsHandler(request, reply) {
-    // Guests own nothing and are never ranked; flagged players earn nothing.
-    if (request.user.guest) return { achievements: [] };
-
+    // Guests earn everything except the monthly podium: month_rank is read from
+    // the 42 board, which has no guest rows. Flagged players earn nothing.
     try {
       const achievements = await checkAchievements({
         db,
         userId: request.user.id,
         trigger: request.body.trigger,
         wordId: request.body.wordId,
+        isGuest: request.user.guest,
       });
       return { achievements };
     } catch (err) {
@@ -40,8 +40,6 @@ export function makeAchievementsHandler({ db = supabase } = {}) {
 // not achievements, so they are filtered out.
 export function makeAchievementsListHandler({ db = supabase } = {}) {
   return async function achievementsListHandler(request, reply) {
-    if (request.user.guest) return { achievements: [] };
-
     const { data, error } = await db
       .from('user_achievements')
       .select('key, kind, meta, created_at')

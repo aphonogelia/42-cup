@@ -102,7 +102,7 @@ Create `backend/.env` with the variables below:
 ```dotenv
 PORT=3000
 NODE_ENV=development
-FRONTEND_URL=http://localhost:5173
+FRONTEND_URL=http://localhost:5174,http://localhost:5175
 JWT_SECRET=replace-with-a-long-random-secret
 FORTYTWO_CLIENT_ID=your-42-client-id
 FORTYTWO_CLIENT_SECRET=your-42-client-secret

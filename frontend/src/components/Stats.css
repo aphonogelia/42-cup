@@ -4,7 +4,7 @@
   gap: 16px;
 }
 
-/* Three cards on the left, the distribution alone on the right. */
+/* General, time and podium on the left; distribution and streaks on the right. */
 .stats-col {
   flex: 1;
   min-width: 0;
@@ -91,11 +91,6 @@
   white-space: nowrap;
 }
 
-.stat-block + .stat-block {
-  border-left: 1px dashed var(--line);
-  padding-left: 10px;
-}
-
 /* Time per word: median anchors the spread. */
 .time-marks {
   display: flex;
@@ -134,16 +129,6 @@
   font-size: 22px;
   font-weight: 600;
   color: var(--paper);
-}
-
-.time-mark + .time-mark {
-  border-left: 1px dashed var(--line);
-}
-
-/* The median stands alone: no rule on either side. */
-.time-mark--median,
-.time-mark--median + .time-mark {
-  border-left: 0;
 }
 
 .time-mark-label {
@@ -191,7 +176,7 @@
 
 .guess-row {
   display: grid;
-  grid-template-columns: 14px 1fr 32px 34px 36px;
+  grid-template-columns: 40px 1fr 32px 34px 36px;
   align-items: center;
   gap: 8px;
 }
@@ -292,7 +277,7 @@
   font-size: 13px;
   line-height: 1.4;
   color: var(--text-muted);
-  text-align: left;
+  text-align: center;
 }
 
 .podium-month-rank {
@@ -305,34 +290,51 @@
 }
 
 .podium-section-label {
-  margin: 0 0 8px;
+  margin: 0 0 10px;
   font-family: var(--font-mono);
   font-size: 9px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-faint);
+  text-align: center;
 }
 
-/* Three equal columns so the daily counts are justified across the card. */
+/* Three equal columns, each daily stat stacked and centered. */
 .podium-summary {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
-  align-items: baseline;
-  gap: 6px;
+  align-items: start;
+  gap: 10px;
+}
+
+.podium-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.podium-stat-count {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--paper);
+}
+
+.podium-stat-label {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 9px;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
 }
 
-.podium-summary-count {
-  font-family: var(--font-display);
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0;
-  color: var(--paper);
+.podium-stat-pct {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text-faint);
 }
 
 .podium-empty {

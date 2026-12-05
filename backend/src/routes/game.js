@@ -273,14 +273,14 @@ export default async function gameRoutes(fastify) {
     let achievements = [];
     if (
       outcome === 'accepted' &&
-      (updated.status === 'solved' || updated.status === 'failed') &&
-      !request.user.guest
+      (updated.status === 'solved' || updated.status === 'failed')
     ) {
       try {
         achievements = await checkAchievements({
           userId: request.user.id,
           trigger: 'solve',
           wordId: updated.status === 'solved' ? String(word.id) : undefined,
+          isGuest: request.user.guest,
         });
       } catch (error) {
         fastify.log.error(error, 'achievement check failed');

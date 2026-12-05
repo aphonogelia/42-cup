@@ -129,7 +129,7 @@ function DistributionCard({ data }) {
         })}
 
         <div className="guess-row guess-row--missed">
-          <span className="guess-n">✕</span>
+          <span className="guess-n">{"404"}</span>
           <div className="guess-track">
             <div className="guess-bar" style={{ width: `${barWidth(missed)}%` }} />
           </div>
@@ -179,8 +179,8 @@ function monthName(month) {
   });
 }
 
-// Daily counts on one line, then one line per monthly top-3 finish.
-function PodiumLines({ top1, top3, top5, monthlyRanks }) {
+// Daily counts as three centered stats, then one line per monthly top-3 finish.
+function PodiumLines({ top1, top3, top5, monthlyRanks, total }) {
   const daily = [
     { rank: 1, count: top1 },
     { rank: 3, count: top3 },
@@ -198,9 +198,13 @@ function PodiumLines({ top1, top3, top5, monthlyRanks }) {
           <p className="podium-section-label">Daily</p>
           <div className="podium-summary">
             {daily.map(({ rank, count }) => (
-              <span key={rank}>
-                <span className="podium-summary-count">{count}×</span> top {rank}
-              </span>
+              <div className="podium-stat" key={rank}>
+                <span className="podium-stat-count">{count}×</span>
+                <span className="podium-stat-label">Top {rank}</span>
+                {total > 0 && (
+                  <span className="podium-stat-pct">{Math.round((count / total) * 100)}%</span>
+                )}
+              </div>
             ))}
           </div>
         </div>
@@ -237,6 +241,7 @@ const DEMO_STATS = import.meta.env.DEV
         { month: '2026-11', rank: 1 },
         { month: '2026-09', rank: 3 },
       ],
+      daysStarted: 125,
       streakPlayed: { current: 124, longest: 124 },
       streakSolved: { current: 3, longest: 10 },
     }
@@ -288,6 +293,7 @@ export default function Stats({ isGuest = false }) {
               top3={data.top3}
               top5={data.top5}
               monthlyRanks={data.monthlyRanks ?? []}
+              total={data.daysStarted ?? 0}
             />
           </StatGroup>
         )}
