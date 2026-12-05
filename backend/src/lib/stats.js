@@ -1,4 +1,4 @@
-function quantile(sortedValues, q) {
+export function quantile(sortedValues, q) {
   if (sortedValues.length === 0) return null;
   const pos = (sortedValues.length - 1) * q;
   const base = Math.floor(pos);
@@ -103,10 +103,12 @@ export function computeStats(results, dateCounts, todayKey) {
     .sort((a, b) => b.total - a.total || b.solved - a.solved);
 
   const sortedSolvedTimes = solvedTimes.slice().sort((a, b) => a - b);
-  const wordTimeQuartiles = {
+  const wordTimePercentiles = {
+    d1: quantile(sortedSolvedTimes, 0.1),
     q1: quantile(sortedSolvedTimes, 0.25),
-    q2: quantile(sortedSolvedTimes, 0.5),
+    median: quantile(sortedSolvedTimes, 0.5),
     q3: quantile(sortedSolvedTimes, 0.75),
+    d9: quantile(sortedSolvedTimes, 0.9),
   };
 
   return {
@@ -115,7 +117,7 @@ export function computeStats(results, dateCounts, todayKey) {
     fastestDay,
     avgWordTime: solvedTimeCount > 0 ? solvedTimeSum / solvedTimeCount : null,
     avgWordTimeFiltered: solvedTimeCountFiltered > 0 ? solvedTimeSumFiltered / solvedTimeCountFiltered : null,
-    wordTimeQuartiles,
+    wordTimePercentiles,
     daysAllSolved,
     daysAllPlayed,
     daysStarted,
