@@ -46,6 +46,8 @@ const mix = (a, b, t) => {
   return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(',')})`;
 };
 
+const rgba = (h, a) => `rgba(${[1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(',')},${a})`;
+
 const colors = () => {
   const s = getComputedStyle(document.documentElement);
   const g = (v, f) => s.getPropertyValue(v).trim() || f;
@@ -59,34 +61,39 @@ const ART = {
   crown: (r) => ['  _   _   _  ', ' | \\_/ \\_/ | ', ` |    ${r}    | `, ' |_________| '],
   plane: [' \\\\ ', '=={>', ' // '],
   flame: ['    (    ', '   ) )   ', '  ( ( )  ', '  ) \\_/( ', ' (  )  )  ', '  \\_____/ '],
-  // rocket is drawn in 3 aligned layers (all lines are 13 chars) so each part gets its own color
-  rocketBody: ['      __     ', '     / _\\__  ', '    <[_  _]>>', '     \\__/    '],
-  rocketExhaust: ['             ', '=====        ', '====         ', '             '],
-  rocketLabel: ['             ', '             ', '       WD    ', '             '],
+  // Lightning bolt ASCII art by Gilo94 (signature line left out); 21 columns wide, tip at the bottom left.
+  bolt: [
+    '             zeeeeee-',
+    '            z$$$$$$"',
+    '           d$$$$$$"',
+    '          d$$$$$P',
+    '         d$$$$$P',
+    '        $$$$$$"',
+    '      .$$$$$$"',
+    '     .$$$$$$"',
+    '    4$$$$$$$$$$$$$"',
+    '   z$$$$$$$$$$$$$"',
+    '   """""""3$$$$$"',
+    '         z$$$$P',
+    '        d$$$$"',
+    '      .$$$$$"',
+    '     z$$$$$"',
+    '    z$$$$P',
+    '   d$$$$$$$$$$"',
+    '  *******$$$"',
+    '       .$$$"',
+    '      .$$"',
+    '     4$P"',
+    '    z$"',
+    '   zP',
+    '  z"',
+  ],
   // clover: all lines are 15 chars, stem on column 7
   clover: ['    .-. .-.    ', '   (   |   )   ', ' .-.:  |  ;,-. ', "(_ __`.|.'_ __)", '(    ./Y\\.    )', " `-.-' | `-.-' ", '       |       ', '       |       '],
 };
 
 // Sprite builders. ctx = { W, H, c, P }; P(x, y, char, color, vx, vy, gravity, life, size) spawns a particle.
 const A = {
-  rocket: ({ W, H, c, P }) => {
-    const pos = (p) => [-160 + (W + 320) * p, H * 0.4 + Math.sin(p * 9) * 45];
-    const mk = (lines, color, emit) => ({ lines, size: 30, color, dur: 3000, pos, emit });
-    return [
-      mk(ART.rocketBody, c.amber, (x, y) => {
-        for (let i = 0; i < 2; i++) {
-          P(x - 125, y + 22 + R() * 36, R() < 0.6 ? '·' : '∙', [c.orange, c.orange, c.crimson, c.pink][(R() * 4) | 0],
-            -1 - R() * 1.5, (R() - 0.5) * 0.8, 0, 40, 18);
-        }
-        if (R() < 0.12) {
-          P(x + (R() - 0.5) * 260, y + (R() - 0.5) * 200, R() < 0.5 ? '+' : '*', R() < 0.5 ? c.cyan : c.good, 0, -0.3, 0, 35, 16);
-        }
-      }),
-      mk(ART.rocketExhaust, c.orange),
-      mk(ART.rocketLabel, c.cyan),
-    ];
-  },
-
   crown: ({ W, H, c, P }, rank) => {
     const col = { 1: c.amber, 2: c.cyan, 3: c.orange }[rank] || c.amber;
     return [{
@@ -108,6 +115,53 @@ const A = {
       pos: (p) => [-120 + (W + 300) * p + o[0], H * 0.4 + o[1] + Math.sin(p * 6) * 20],
       emit: (x, y) => { if (R() < 0.5) P(x - 40, y + 14, '·', cs[i], -0.6, 0, 0, 30, 14); },
     }));
+  },
+
+  // The ASCII bolt, fixed on the page. It is redrawn every frame as single-glyph particles,
+  // so it can flicker: flash, dark, flash, a short afterglow, a long flickering hold, then it dies out.
+  // Sparks burst from the tip (bottom left) on each of the first three flashes.
+  bolt: ({ W, H, c, P }) => {
+    const n = ART.bolt.length;
+    const lh = Math.max(16, Math.min(33, (H * 0.7) / n)), sz = lh / 1.1, cw = sz * 0.6;
+    const Am = hex(c.amber, '#eaec61'), Cy = hex(c.cyan, '#4CC9F0');
+    const left = W / 2 - (21 * cw) / 2, top = H * 0.12;
+    const fired = [false, false, false];
+    const vis = (p) => {
+      if (p < 0.06) return 1;
+      if (p < 0.12) return 0;
+      if (p < 0.18) return 1;
+      if (p < 0.24) return 0.12;
+      if (p < 0.62) return R() < 0.85 ? 1 : 0.35;
+      return Math.max(0, 1 - (p - 0.62) / 0.38) * (R() < 0.6 ? 1 : 0.25);
+    };
+    return [{
+      lines: [], size: sz, color: '#000', dur: 1700,
+      pos: () => [0, 0],
+      emit: (x0, y0, p) => {
+        const a = vis(p), j = a < 1 ? (R() - 0.5) * 6 : 0;
+        [0, 0.12, 0.24].forEach((t, i) => {
+          if (p >= t && !fired[i]) {
+            fired[i] = true;
+            for (let k = 0; k < 18; k++) {
+              P(left + 2 * cw, top + n * lh, R() < 0.5 ? '*' : '+', R() < 0.5 ? c.amber : c.orange,
+                (R() - 0.5) * 7, -1 - R() * 5, 0.25, 30, 14 + R() * 8);
+            }
+          }
+        });
+        if (a < 0.03) return;
+        ART.bolt.forEach((l, r) => {
+          for (let i = 0; i < l.length; i++) {
+            if (l[i] !== ' ') P(left + i * cw + j, top + (r + 1) * lh, l[i], rgba(Am, l[i] === '$' ? a * 0.8 : a), 0, 0, 0, 2, sz);
+          }
+        });
+        if (a > 0.5) {
+          for (let g = 0; g < 6; g++) {
+            const r = (R() * n) | 0, l = ART.bolt[r], first = l.search(/\S/), last = l.length - 1;
+            P(left + (R() < 0.5 ? first - 1 - R() * 2 : last + 1 + R() * 2) * cw + j, top + (r + 1) * lh, '·', rgba(Cy, a * 0.6), 0, 0, 0, 2, 20);
+          }
+        }
+      },
+    }];
   },
 
   flame: ({ W, H, c, P }) => [{
@@ -176,7 +230,7 @@ function describe(e) {
     case 'words':
       return {
         t: `${m.count} WORDS SOLVED`, u: 'since you joined',
-        tier: m.count >= 1500 ? 3 : 2, accent: ACCENT.amber, art: A.rocket,
+        tier: m.count >= 1500 ? 3 : 2, accent: ACCENT.amber, art: A.vformation,
       };
     case 'streak': {
       const n = m.days;
@@ -192,9 +246,9 @@ function describe(e) {
         art: (x) => A.crown(x, m.rank),
       };
     case 'fastest_word':
-      return { t: 'NEW FASTEST WORD', u: m.time || '', tier: 2, accent: ACCENT.amber, art: A.vformation };
+      return { t: 'NEW FASTEST WORD', u: m.time || '', tier: 2, accent: ACCENT.amber, art: A.bolt };
     case 'fastest_day':
-      return { t: 'NEW FASTEST DAY', u: m.time || '', tier: 3, accent: ACCENT.cyan, art: A.vformation };
+      return { t: 'NEW FASTEST DAY', u: m.time || '', tier: 3, accent: ACCENT.amber, art: A.bolt };
     case 'one_try':
       return { t: 'SOLVED IN 1 TRY', u: m.time || '', tier: 3, accent: ACCENT.good, art: A.clover };
     case 'two_try':
