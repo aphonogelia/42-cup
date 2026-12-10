@@ -129,7 +129,7 @@ function DistributionCard({ data }) {
         })}
 
         <div className="guess-row guess-row--missed">
-          <span className="guess-n">{"404"}</span>
+          <span className="guess-n">404</span>
           <div className="guess-track">
             <div className="guess-bar" style={{ width: `${barWidth(missed)}%` }} />
           </div>
