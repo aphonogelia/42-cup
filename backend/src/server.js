@@ -100,6 +100,7 @@ fastify.log.info({ ms: Math.round(performance.now() - bootStarted) }, 'boot: dai
 
 fastify.get('/api/health', async () => ({ ok: true }));
 fastify.get('/health', async () => ({ ok: true }));
+fastify.get('/', async () => ({ ok: true }));
 
 try {
   await fastify.listen({ port: config.port, host: '0.0.0.0' });
