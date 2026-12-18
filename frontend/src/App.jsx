@@ -187,6 +187,35 @@ function InfoModal({
         ? PRIVACY
         : INFO_PAGES[page];
 
+  const open = Boolean(content);
+  const cardRef = useRef(null);
+  const restoreFocusRef = useRef(null);
+
+  // Focus goes into the dialog and back to the opener on close, like the other
+  // dialogs. Escape dismisses it too.
+  useEffect(() => {
+    if (!open) return undefined;
+
+    restoreFocusRef.current = document.activeElement;
+    cardRef.current?.focus();
+
+    return () => {
+      const previous = restoreFocusRef.current;
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') onClose?.();
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!content) return null;
 
   const body = content.blocks ?? content.body.flatMap((block) =>
@@ -196,6 +225,8 @@ function InfoModal({
   return (
     <div className="info-overlay" role="presentation" onClick={onClose}>
       <section
+        ref={cardRef}
+        tabIndex={-1}
         className="info-card"
         role="dialog"
         aria-modal="true"

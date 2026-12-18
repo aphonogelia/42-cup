@@ -84,10 +84,9 @@ npm run dev:user -- --login alice --token-only    # token for an existing row
 
 Paste the printed line in the browser console
 (`localStorage.setItem('auth_token', '<token>')`) and reload. This is a regular
-user row, not a guest: the ledger and the 42 board apply. Guests get
-achievements too, except the 42 monthly rank. It
-writes to whatever `SUPABASE_URL` points at, so keep it on the dev project; the
-script refuses to run with `NODE_ENV=production` unless you pass `--force`.
+user row, not a guest: the ledger and the 42 board apply. It writes to whatever
+`SUPABASE_URL` points at, so keep it on the dev project; the script refuses to
+run with `NODE_ENV=production` unless you pass `--force`.
 
 ## Deploy (Render)
 

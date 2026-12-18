@@ -180,6 +180,9 @@ body {
   padding: 22px;
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.28);
 }
+.legal-card:focus {
+  outline: none;
+}
 .legal-head { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
 .legal-eyebrow {
   margin: 0;

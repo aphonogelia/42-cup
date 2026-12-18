@@ -56,11 +56,11 @@ if (config.isProd && !force) {
 const host = new URL(config.supabase.url).host;
 const FIELDS = 'id, login, intra_id, handle, global_opt_in, privacy_enabled';
 
-async function findUser() {
+async function findBy(column, value) {
   const { data, error } = await supabase
     .from('users')
     .select(FIELDS)
-    .eq(tokenOnly ? 'login' : 'intra_id', tokenOnly ? login : intraId)
+    .eq(column, value)
     .maybeSingle();
   if (error) throw error;
   return data;
@@ -76,15 +76,10 @@ async function createOrReuse() {
 
   // 23505: the login or the intra_id is already taken.
   if (error.code === '23505') {
-    const existing = await findUser();
+    const existing = await findBy('intra_id', intraId);
     if (existing) return existing;
 
-    const { data: byLogin, error: byLoginError } = await supabase
-      .from('users')
-      .select(FIELDS)
-      .eq('login', login)
-      .maybeSingle();
-    if (byLoginError) throw byLoginError;
+    const byLogin = await findBy('login', login);
     if (byLogin) {
       console.error(
         `login "${login}" belongs to intra_id ${byLogin.intra_id}, not ${intraId}. ` +
@@ -97,7 +92,7 @@ async function createOrReuse() {
   throw error;
 }
 
-const user = tokenOnly ? await findUser() : await createOrReuse();
+const user = tokenOnly ? await findBy('login', login) : await createOrReuse();
 
 if (!user) {
   console.error(

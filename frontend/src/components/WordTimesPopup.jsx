@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, isJoinRequired } from '../api.js';
 import { formatTime } from '../lib/formatTime.js';
 
@@ -85,6 +85,29 @@ export default function WordTimesPopup({ scope = '42', userId, login, handle, da
   // first word, instead of letting every row hit the same error independently.
   const [guessAccess, setGuessAccess] = useState({ checked: false, blocked: false, message: '', firstGuesses: null });
 
+  const cardRef = useRef(null);
+  const restoreFocusRef = useRef(null);
+
+  // Focus goes into the dialog and back to the opener on close.
+  useEffect(() => {
+    restoreFocusRef.current = document.activeElement;
+    cardRef.current?.focus();
+
+    return () => {
+      const previous = restoreFocusRef.current;
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') onClose?.();
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   useEffect(() => {
     let cancelled = false;
     setState({ loading: true, words: null, error: '' });
@@ -133,7 +156,15 @@ export default function WordTimesPopup({ scope = '42', userId, login, handle, da
 
   return (
     <div className="info-overlay" onClick={onClose}>
-      <div className="info-card word-times-card" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={cardRef}
+        tabIndex={-1}
+        className="info-card word-times-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label={isOpen ? handle : login}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="info-card-head">
           <p className="info-eyebrow">{isOpen ? handle : login}</p>
           <button className="info-close" onClick={onClose} aria-label="Close">×</button>

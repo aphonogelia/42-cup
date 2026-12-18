@@ -15,7 +15,17 @@ import publicStatsRoutes from './routes/publicStats.js';
 import achievementsRoutes from './routes/achievements.js';
 
 
+const bootStarted = performance.now();
 const fastify = Fastify({ logger: true, trustProxy: true });
+
+fastify.log.info({
+  pid: process.pid,
+  node: process.version,
+  port: config.port,
+  nodeEnv: process.env.NODE_ENV ?? 'unset',
+  frontendUrls: config.frontendUrls.length,
+  supabaseHost: new URL(config.supabase.url).host,
+}, 'boot: config loaded');
 
 const allowedOrigins = new Set(config.frontendUrls);
 
@@ -47,6 +57,21 @@ await fastify.register(statsRoutes);
 await fastify.register(guestRoutes);
 await fastify.register(publicStatsRoutes);
 await fastify.register(achievementsRoutes);
+fastify.log.info('boot: routes registered');
+
+fastify.setErrorHandler((error, request, reply) => {
+  const statusCode = error.statusCode ?? 500;
+  const entry = {
+    err: error,
+    reqId: request.id,
+    method: request.method,
+    url: request.url,
+    statusCode,
+  };
+  if (statusCode >= 500) fastify.log.error(entry, 'request failed');
+  else fastify.log.warn(entry, 'request failed');
+  reply.send(error);
+});
 
 async function refreshDailyDraw() {
   await ensureDailyDraw({ drawDate: getBerlinDateKey() });
@@ -63,14 +88,24 @@ function scheduleDailyDrawRefresh() {
   timer.unref();
 }
 
-await refreshDailyDraw();
+fastify.log.info({ drawDate: getBerlinDateKey() }, 'boot: ensuring daily draw');
+try {
+  await refreshDailyDraw();
+} catch (err) {
+  fastify.log.fatal({ err, drawDate: getBerlinDateKey() }, 'boot: daily draw failed; aborting start');
+  throw err;
+}
 scheduleDailyDrawRefresh();
+fastify.log.info({ ms: Math.round(performance.now() - bootStarted) }, 'boot: daily draw ready');
 
 fastify.get('/api/health', async () => ({ ok: true }));
+fastify.get('/health', async () => ({ ok: true }));
+fastify.get('/', async () => ({ ok: true }));
 
 try {
   await fastify.listen({ port: config.port, host: '0.0.0.0' });
+  fastify.log.info({ ms: Math.round(performance.now() - bootStarted), port: config.port }, 'boot: listening');
 } catch (err) {
-  fastify.log.error(err);
+  fastify.log.fatal({ err, port: config.port }, 'boot: listen failed');
   process.exit(1);
 }

@@ -106,9 +106,8 @@ test('the cheat check is not skipped for guests', async () => {
     /outcome === 'accepted' && \(updated\.status === 'solved' \|\| updated\.status === 'failed'\)/
   );
 
-  // Achievements run for guests too now, so the only thing this guards is that
-  // no guest check runs before the cheat check:
-  // look only at the code that runs before checkPlayerForCheating is called.
+  // Nothing about guests may short-circuit the cheat check, so look only at the
+  // code that runs before checkPlayerForCheating is called.
   const cheatAt = source.indexOf('checkPlayerForCheating(');
   assert.notEqual(cheatAt, -1);
   assert.equal(source.slice(0, cheatAt).includes('request.user.guest'), false);
