@@ -180,6 +180,7 @@
   flex: 1;
   max-width: 34px;
   height: 44px;
+  padding: 0;
   background: var(--surface-raised);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -192,13 +193,33 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.key:hover {
-  border-color: var(--text-muted);
+@media (hover: hover) {
+  .key:hover {
+    border-color: var(--text-muted);
+  }
+}
+
+.key:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.key:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.key:disabled {
+  cursor: default;
 }
 
 .key.wide {
+  flex: 1.5 1 0;
   max-width: 56px;
   font-size: 10px;
 }
@@ -305,5 +326,21 @@
 
   .tile {
     font-size: clamp(16px, 7vw, 22px);
+  }
+
+  /* Thumbs need wider keys than the 480px desktop cap gives them:
+     bleed into the shell padding and shrink the gaps. */
+  .keyboard {
+    width: calc(100% + 24px);
+    margin-inline: -12px;
+    gap: 4px;
+  }
+
+  .kb-row {
+    gap: 4px;
+  }
+
+  .key {
+    height: 48px;
   }
 }

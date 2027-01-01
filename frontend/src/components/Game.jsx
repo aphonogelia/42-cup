@@ -346,11 +346,14 @@ export default function Game({ userLogin, orderIndex, onWordUpdate, onProgressCh
         submitGuess();
       } else if (key === 'back') {
         setCurrentGuess((g) => g.slice(0, -1));
-      } else if (/^[a-z]$/.test(key) && currentGuess.length < wordState.length) {
-        setCurrentGuess((g) => g + key);
+      } else if (/^[a-z]$/.test(key)) {
+        // Check the length inside the updater: fast mobile taps can arrive
+        // before React re-renders, and a stale closure would let the word
+        // overflow its length.
+        setCurrentGuess((g) => (g.length < wordState.length ? g + key : g));
       }
     },
-    [finished, wordState, currentGuess, submitGuess, revealRowIndex]
+    [finished, wordState, submitGuess, revealRowIndex]
   );
 
   useEffect(() => {
