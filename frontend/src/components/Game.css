@@ -168,6 +168,9 @@
   width: 100%;
   max-width: 480px;
   margin-bottom: 0;
+  /* Typing must not pan the page: a slight thumb drift used to trigger the
+     mobile browser's toolbar show/hide scroll. */
+  touch-action: none;
 }
 
 .kb-row {
@@ -193,12 +196,14 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
 }
+
+.key { position: relative; }
+.key::after { content: ''; position: absolute; inset: -4px -3.5px; }
 
 @media (hover: hover) {
   .key:hover {
@@ -343,4 +348,6 @@
   .key {
     height: 48px;
   }
+
+  .key::after { inset: -3px; }
 }

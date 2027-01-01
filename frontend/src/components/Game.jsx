@@ -372,6 +372,9 @@ export default function Game({ userLogin, orderIndex, onWordUpdate, onProgressCh
       ) {
         return;
       }
+      // Enter on a focused button already triggers its click; acting on it here
+      // too would submit the guess and activate the button.
+      if (e.key === 'Enter' && target instanceof HTMLElement && target.closest('button')) return;
       if (e.key === 'Enter') handleKey('enter');
       else if (e.key === 'Backspace') handleKey('back');
       else if (/^[a-zA-Z]$/.test(e.key)) handleKey(e.key.toLowerCase());
